@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+labs/spark-warehouse/
+labs/artifacts/
+labs/**/metastore_db/
+derby.log
+.DS_Store

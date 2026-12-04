@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Core flow (batch): dữ liệu đi qua stage, task và shuffle</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+main{max-width:1680px}
+.pipe{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pipe button{padding:5px 12px;font-size:.8rem;border-radius:999px;background:transparent;color:var(--muted);border-color:var(--line2);font-family:var(--mono)}
+.pipe button:hover{color:var(--ink)}
+.pipe button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.pipe .arr{display:none}
+.pipe a{font-size:.8rem;margin-left:6px}
+.plan{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.plan .mono-block{margin:0;max-height:210px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;margin-bottom:14px;align-items:stretch}
+@media (max-width:900px){.split{grid-template-columns:1fr}}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opts .controls{flex-direction:column;align-items:stretch;margin:0}
+.opts .controls button{text-align:left}
+.stage-wrap{overflow-x:auto;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+#canvas{display:grid;grid-template-columns:170px 200px 210px 170px 210px 150px 170px;gap:16px;min-width:1330px;align-items:start}
+.col>h3{margin:0 0 8px;font:600 .66rem/1.3 var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.12em;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.col .box{margin-bottom:8px}
+.file .seg{display:flex;gap:4px;align-items:flex-start;border-top:1px dashed var(--line2);padding:3px 0}
+.file .seg .lbl{font-family:var(--mono);font-size:.66rem;color:var(--dim);width:52px;flex:none;padding-top:5px}
+.file .seg .slot{min-height:22px;flex:1}
+.file .seg.kept .slot:empty::after{content:'đã đọc, file còn nguyên';font-size:.64rem;color:var(--dim);padding:5px 2px;font-style:italic}
+.note{font-size:.7rem;color:var(--muted);margin-top:4px;font-family:var(--mono)}
+.box.task,.box.file{cursor:pointer;transition:border-color .2s}
+.box.task:hover,.box.file:hover{border-color:var(--accent)}
+.dagstage{border:1.5px dashed var(--line2);border-radius:12px;padding:8px;margin-bottom:12px;opacity:.3;transition:opacity .4s}
+.dagstage.show{opacity:1}
+#detail,#lineage{font-size:.86rem;color:var(--muted)}
+#detail h3,#lineage h3{margin:0 0 8px;font-size:.92rem;color:var(--ink)}
+.ms{font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.ms .lostrow{color:var(--warn);font-weight:700}
+.x{color:var(--warn);font-weight:700}
+.three{display:grid;grid-template-columns:1fr 1fr minmax(300px,.8fr);gap:14px;margin-top:14px}
+@media (max-width:1000px){.three{grid-template-columns:1fr}}
+</style></head><body>
+<main>
+<div class="eyebrow">Từng bước · core flow</div>
+<h1>Core flow: một truy vấn chạy từ code đến kết quả</h1>
+<p class="lead">Mỗi ô vuông nhỏ là một hóa đơn, hoặc một tổng tạm, hoặc một tổng cuối. Chạy từng bước để xem chúng đi qua storage, task, file shuffle và task kế tiếp. Nhấn vào một ô để lần theo nó, vào một task hoặc một file shuffle để xem chi tiết. Số liệu (byte, executor, TID) là số đo thật từ lab <code>05_supermart_flow</code>; xem <a href="../docs/03-core-flow.md">docs/03-core-flow.md</a> Phần 1.</p>
+
+<div class="card plan">
+  <div class="pipe" id="pipe"></div>
+  <div class="mono-block" id="plantext">Nhấn một nhãn phía trên để xem plan ở bước đó.</div>
+</div>
+
+<div class="transport" style="margin-top:14px"><div id="stepper"></div></div>
+<div class="split">
+  <div class="card stepinfo" id="info"></div>
+  <div class="card opts">
+    <h3>Tùy chọn</h3>
+    <div class="controls">
+      <button id="optExec">Hiện executor và local/remote</button>
+      <button id="optFail">Chèn sự cố: executor chết</button>
+    </div>
+    <div class="legend"><span><i style="background:var(--bac)"></i>region Bac</span><span><i style="background:var(--nam)"></i>region Nam</span><span><i style="background:var(--e0)"></i>executor E0</span><span><i style="background:var(--e1)"></i>executor E1</span><span><i style="background:var(--warn)"></i>bị loại hoặc lỗi</span></div>
+  </div>
+</div>
+
+<div class="stage-wrap">
+  <div id="canvas"></div>
+</div>
+
+<div class="three">
+  <div class="card" id="detail"><h3>Chi tiết</h3><div data-empty="Nhấn vào một task hoặc một file shuffle." data-mood="curious"></div></div>
+  <div class="card" id="lineage"><h3>Lần theo một hóa đơn</h3><div data-empty="Nhấn vào một hóa đơn hoặc một tổng để thấy đường đi của nó qua các stage." data-mood="curious"></div></div>
+  <div class="card"><h3>Driver: MapOutputTracker</h3><div id="driver" class="ms"></div></div>
+</div>
+</main>
+<script src="assets/data.js"></script><script src="assets/lib.js"></script><script src="batch-flow.js"></script>
+</body></html>

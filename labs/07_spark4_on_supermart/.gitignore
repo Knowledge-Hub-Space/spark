@@ -1,0 +1,3 @@
+pipeline/spark-warehouse/
+pipeline/metastore_db/
+pipeline/derby.log

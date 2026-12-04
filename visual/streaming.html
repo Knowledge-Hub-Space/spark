@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Streaming: trigger, offset, state và checkpoint</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.grid{display:grid;grid-template-columns:minmax(230px,1fr) minmax(360px,1.5fr) minmax(250px,1fr);gap:12px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+.card h3{margin:0 0 6px;font-size:.95rem}
+.file{display:flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:8px;padding:5px 8px;margin:4px 0;font-family:var(--mono);font-size:.78rem;background:var(--panel)}
+.file.new{border-color:var(--accent);background:var(--accent-soft)}
+.file.done{opacity:.65}
+.file .st{margin-left:auto;font-size:.7rem}
+#status{font-weight:700;padding:6px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);margin-bottom:8px}
+#status.busy{background:var(--accent-soft);border-color:var(--accent)}
+#status.dead{background:var(--warn-soft);border-color:var(--warn);color:var(--warn)}
+.clock{height:6px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 10px}
+.clock i{display:block;height:100%;width:0;background:var(--accent)}
+.phases{display:flex;gap:2px;margin:6px 0}
+.ph{flex:1 1 0;border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:.66rem;font-family:var(--mono);text-align:center;background:var(--bg);color:var(--muted);transition:all .25s;min-width:0}
+.ph.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.ph.done{background:var(--accent-soft);color:var(--ink)}
+.ph b{display:block;font-size:.62rem}
+#log{font-family:var(--mono);font-size:.72rem;max-height:150px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px;white-space:pre-wrap}
+#tree{font-family:var(--mono);font-size:.74rem;line-height:1.55}
+#tree .new{background:var(--honey);color:#1b1608;border-radius:3px;padding:0 3px}
+#tree .miss{color:var(--warn)}
+table.t td.up{background:var(--honey);color:#1b1608;font-weight:700}
+.flow{display:flex;gap:6px;align-items:stretch;margin:6px 0;flex-wrap:wrap}
+.flow .b{border:1.5px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.74rem;background:var(--panel);flex:1 1 90px}
+.flow .b.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.flow .arr{align-self:center;color:var(--muted)}
+.rows span{display:inline-block;font-family:var(--mono);font-size:.7rem;border:1px solid var(--line);border-radius:5px;padding:0 6px;margin:1px;background:var(--panel)}
+.rows span.drop{text-decoration:line-through;background:var(--warn-soft);border-color:var(--warn);opacity:.7}
+.rows span.bac{border-left:4px solid var(--bac)}.rows span.nam{border-left:4px solid var(--nam)}
+.seg2{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg2 button{border:0;border-radius:0}
+.seg2 button.on{background:var(--accent-soft);color:var(--accent)}
+.lat{height:20px;border-radius:5px;margin:3px 0;font-size:.7rem;color:#10131a;font-weight:700;padding:0 6px;display:flex;align-items:center;white-space:nowrap}
+</style></head><body>
+<main>
+<div class="eyebrow">Mô phỏng · streaming</div>
+<h1>Streaming: trigger, offset, state và checkpoint</h1>
+<p class="lead">Cùng truy vấn SuperMart nhưng chạy dài hạn: doanh thu theo region, cập nhật mỗi khi có file hóa đơn mới. Cửa hàng ghi file vào thư mục nguồn (bên trái). <b>Driver tự hỏi nguồn</b> mỗi lần trigger "có file mới không"; nếu có thì chạy một micro-batch (giữa) và ghi checkpoint (phải). Thời gian từng pha là số đo thật ở đợt đầu trên 3.5.5. Xem <a href="../docs/03-core-flow.md">03-core-flow</a> mục N9.</p>
+
+<div class="card">
+  <div class="controls">
+    <b>Cửa hàng ghi file:</b>
+    <button id="d0">Thả batch0.json (P0)</button><button id="d1">Thả batch1.json (P1)</button><button id="d2">Thả batch2.json (P2)</button>
+    <span class="seg2"><button id="mAuto" class="on">Tự động theo đồng hồ</button><button id="mMan">Từng bước</button></span>
+    <label>Trigger <select id="trig"><option value="2">2 giây</option><option value="4" selected>4 giây</option><option value="8">8 giây</option></select></label>
+  </div>
+  <div class="controls">
+    <button id="poll">Tua tới trigger kế tiếp</button>
+    <button id="next" disabled>Bước tiếp</button>
+    <button id="crash">Giả lập chết giữa đợt kế tiếp: tắt</button>
+    <button id="restart" disabled>Khởi động lại truy vấn</button>
+    <button id="reset">Làm lại từ đầu</button>
+  </div>
+</div>
+
+<div class="grid" style="margin-top:12px">
+  <div>
+    <div class="card"><h3>Thư mục nguồn (file source)</h3><div id="files"><span style="color:var(--muted)">Chưa có file nào. Hãy thả một file.</span></div>
+      <p style="font-size:.78rem;color:var(--muted);margin:6px 0 0">Nguồn không báo ngược về driver; ở 3.5.5 và 4.0.0 đều là driver tự hỏi theo trigger. Nếu nhiều file đến trước một trigger thì cùng vào một đợt (file source mặc định không giới hạn số file mỗi đợt; kiến thức nền).</p></div>
+    <div class="card" style="margin-top:12px"><h3>Màn hình giám đốc (sink)</h3><table class="t" id="screen"><tr><th>Region</th><th>Doanh thu</th></tr><tr><td>Bac</td><td>-</td></tr><tr><td>Nam</td><td>-</td></tr></table></div>
+  </div>
+  <div>
+    <div class="card">
+      <div id="status">Chờ trigger kế tiếp</div>
+      <div class="clock"><i id="clk"></i></div>
+      <h3>Một micro-batch gồm các pha (ms đo ở đợt 1)</h3>
+      <div class="phases" id="phases"></div>
+      <div class="flow" id="flow"></div>
+      <div class="rows" id="rows"></div>
+      <h3 style="margin-top:8px">Nhật ký driver</h3><div id="log"></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h3>Độ trễ: từ lúc file tới đến lúc màn hình đổi số</h3><div id="lat" style="font-size:.85rem">Thả một file để đo trong phiên mô phỏng này.</div>
+      <p style="font-size:.78rem;color:var(--muted);margin:6px 0 0">Micro-batch: độ trễ bị chặn dưới bởi nhịp trigger. Đo thật với 5 dòng/giây, trigger 2 giây: 0,84 đến 2,67 giây (3.5.5) và 0,62 đến 2,47 giây (4.0.0). Real-time Mode (4.1 stateless, 4.3 stateful, <i>theo release notes</i>, chưa chạy): không phải micro-batch 100 ms mà là batch dài với task chạy liên tục, cỡ 100 ms theo nhà cung cấp; xem arch.html?p=streaming, kịch bản Real-time Mode.</p></div>
+  </div>
+  <div>
+    <div class="card"><h3>Checkpoint trên đĩa bền</h3><div id="tree"></div></div>
+    <div class="card" style="margin-top:12px"><h3>Sổ cộng dồn (state store)</h3><table class="t" id="state"><tr><th>Khóa</th><th>Giá trị</th><th>Phần</th></tr></table>
+      <div id="smeta" style="font-size:.78rem;color:var(--muted);margin-top:4px"></div></div>
+    <div class="card" style="margin-top:12px"><h3>Xem state như một bảng</h3>
+      <div class="controls" style="margin:0 0 6px"><span class="seg2"><button id="v35" class="on">3.5.5</button><button id="v40">4.0.0</button></span><button id="readst">spark.read.format("statestore")</button></div>
+      <div id="stout" class="mono-block" style="min-height:60px">Nhấn nút để đọc.</div></div>
+  </div>
+</div>
+</main>
+<script src="assets/data.js"></script><script src="assets/lib.js"></script><script src="streaming.js"></script>
+</body></html>

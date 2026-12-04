@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AQE: số liệu thật quay lại tối ưu giữa các stage</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.tabs button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.pcol{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:64px}
+.stack{width:54px;height:170px;border:1px solid var(--line2);border-radius:10px;display:flex;flex-direction:column-reverse;overflow:hidden;background:var(--bg)}
+.stack div{border-top:1px solid var(--panel);transition:height .3s}
+.f7{background:var(--p0)}.f8{background:var(--p1)}.f9{background:var(--p2)}
+.parts{display:flex;gap:10px;align-items:flex-end;margin:10px 0}
+.grp{border:2px solid var(--accent);border-radius:10px;padding:4px;display:flex;gap:6px;background:var(--accent-soft);align-items:flex-end;transition:all .3s}
+.grp .lab{font-size:.72rem;text-align:center;color:var(--accent);font-weight:700}
+.taskrow{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.tk{border:1.5px solid var(--accent);border-radius:8px;padding:6px 10px;background:var(--panel);font-size:.82rem}
+.tk b{color:var(--accent)}
+.pl{font-family:var(--mono);font-size:.78rem;white-space:pre;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto}
+.fileseg{display:inline-block;padding:2px 8px;border-radius:5px;border:1px solid var(--line);margin:2px;font-family:var(--mono);font-size:.74rem;background:var(--panel)}
+.fileseg.A{border-left:4px solid var(--p2)}.fileseg.B{border-left:4px solid var(--p1)}
+.sub{border:1.5px solid var(--warn);border-radius:8px;padding:6px 10px;background:var(--warn-soft);font-size:.82rem}
+.hide{display:none}
+.cmp td.hl{background:var(--honey);color:#1b1608;font-weight:700}
+</style></head><body>
+<main>
+<div class="eyebrow">Mô phỏng · AQE</div>
+<h1>AQE: số liệu thật quay lại tối ưu giữa các stage</h1>
+<p class="lead">AQE (Adaptive Query Execution) chạy ở <b>driver, giữa hai stage</b>. Sau khi một stage ghi xong file shuffle, driver biết kích thước thật của từng đoạn (từ <code>MapStatus</code>) và dùng nó để quyết định cách chạy stage kế tiếp. AQE <b>không đổi file đã ghi</b>, chỉ đổi cách task phía sau đọc chúng. Nội dung theo <a href="../docs/03-core-flow.md">03-core-flow</a> mục 1.10.</p>
+<div class="controls tabs" id="tabs"></div>
+
+<section id="v1">
+  <div class="card">
+    <b>Điểm quyết định A: sau Stage 1, trước Stage 2.</b> Mỗi cột là một reduce partition (p0..p3); các khúc màu là đoạn của từng file map (shuffle_0_7_0, 8_0, 9_0). Kéo thanh để đổi mục tiêu kích thước một task.
+    <div class="controls"><label>Mục tiêu một partition (byte)
+      <input type="range" id="tgt" min="1" max="700" value="700"></label><b id="tgtv"></b>
+      <button id="p1mb">Mặc định (1 MB)</button><button id="p200">200 byte (như lab)</button>
+    </div>
+    <div class="legend"><span><i class="f7"></i>file Task 1.0 (shuffle_0_7_0)</span><span><i class="f8"></i>file Task 1.1 (shuffle_0_8_0)</span><span><i class="f9"></i>file Task 1.2 (shuffle_0_9_0)</span></div>
+    <div class="parts" id="parts"></div>
+    <div class="taskrow" id="tasks"></div>
+    <div id="vsum"></div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <div class="card grow">
+      <b>Trước và sau (số đo thật, AQE mặc định)</b>
+      <table class="t cmp" style="margin-top:6px">
+        <tr><th></th><th>Không AQE</th><th>AQE mặc định</th></tr>
+        <tr><th>Broadcast stores</th><td>1 task</td><td>1 task</td></tr>
+        <tr><th>Stage 1</th><td>3 task</td><td>3 task (chưa có số liệu để quyết định)</td></tr>
+        <tr><th>Stage 2</th><td>4 task</td><td class="hl">1 task (648 B)</td></tr>
+        <tr><th>Stage 3</th><td>4 task, 3 task rỗng</td><td class="hl">1 task</td></tr>
+        <tr><th>Tổng số task</th><td>12</td><td class="hl">6</td></tr>
+        <tr><th>File Exchange #2</th><td>4 file (một file rỗng)</td><td class="hl">1 file (137 B)</td></tr>
+        <tr><th>Dòng ghi qua Exchange #2</th><td>5</td><td class="hl">4</td></tr>
+      </table>
+      <p style="font-size:.85rem;color:var(--muted)">Số dòng ghi qua Exchange #2 giảm từ 5 xuống 4 vì một task duy nhất thấy cả hai khóa của Nam, nên <code>WindowGroupLimit (Partial)</code> cắt được dòng <code>(Nam, Nuoc, 4)</code> ngay trước shuffle.</p>
+    </div>
+    <div class="card grow">
+      <b>Điều kiện của luật gộp (CoalesceShufflePartitions)</b>
+      <table class="t" style="margin-top:6px">
+        <tr><th>Cấu hình</th><th>Mặc định</th></tr>
+        <tr><td class="mono">coalescePartitions.enabled</td><td>true</td></tr>
+        <tr><td class="mono">advisoryPartitionSizeInBytes</td><td>64 MB</td></tr>
+        <tr><td class="mono">coalescePartitions.minPartitionSize</td><td>1 MB</td></tr>
+        <tr><td class="mono">coalescePartitions.parallelismFirst</td><td>true: mục tiêu bị chặn dưới bởi minPartitionSize</td></tr>
+      </table>
+      <p style="font-size:.85rem">Thanh kéo mô phỏng cách gộp các partition <b>liền kề</b> cho đến khi chạm mục tiêu, tương ứng cấu hình của lab <code>aqe.py spark4 200 1b false</code>. Với 200 byte, kết quả khớp số đo: 3 task đọc 172 / 172 / 304 byte (và 5 dòng ghi qua Exchange #2 vì mỗi task chỉ thấy một phần dữ liệu). Các giá trị khác chỉ là mô phỏng của trang này, chưa đo.</p>
+    </div>
+  </div>
+</section>
+
+<section id="v2" class="hide">
+  <div class="card">
+    <b>Đổi SortMergeJoin thành BroadcastHashJoin.</b> Ví dụ SuperMart không kích hoạt luật này (join stores đã là broadcast từ đầu); đây là thí nghiệm riêng (<code>join_switch.py</code>, DataFrame tạo từ RDD nên Spark không biết kích thước lúc lập plan).
+    <div class="controls"><button id="aqeOff" class="on">AQE tắt</button><button id="aqeOn">AQE bật (sau khi hai stage map xong)</button></div>
+    <div class="row">
+      <div class="grow">
+        <div class="pl" id="j_stages"></div>
+      </div>
+      <div class="grow"><div class="pl" id="j_plan"></div></div>
+    </div>
+    <div id="j_note" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<section id="v3" class="hide">
+  <div class="card">
+    <b>Tách partition lệch (OptimizeSkewedJoin).</b> Chỉ áp dụng cho shuffle read của SortMergeJoin. Ví dụ giả định: <code>orders</code> có các file map <b>A</b> (phía lệch), <code>stores</code> có file map <b>B</b>; partition p3 của orders quá lớn.
+    <div class="controls">
+      <label>Số file map của orders <input type="number" id="nA" min="2" max="6" value="3" style="width:56px"></label>
+      <label>Số file map của stores <input type="number" id="nB" min="1" max="4" value="2" style="width:56px"></label>
+      <label>Số file orders gộp trong một task con <input type="number" id="gA" min="1" max="6" value="1" style="width:56px"></label>
+      <button id="skewSplit" class="primary">Tách</button><button id="skewReset">Trước khi tách</button>
+    </div>
+    <div id="skew"></div>
+    <p style="font-size:.85rem;color:var(--muted)">Điều kiện (theo cấu hình mặc định): kích thước partition lớn hơn 5 lần median <b>và</b> lớn hơn 256 MB. Phía được chia là phía lệch; phía còn lại được <b>nhân bản</b>: mỗi task con phải đọc đoạn p3 của <i>mọi</i> file phía kia, vì một dòng orders có thể khớp với dòng stores nằm ở bất kỳ file nào. Với left outer join chỉ chia được phía trái.</p>
+  </div>
+</section>
+</main>
+<script src="assets/data.js"></script><script src="assets/lib.js"></script><script src="aqe.js"></script>
+</body></html>

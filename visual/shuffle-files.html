@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>File shuffle: .data, .index và cách reduce task lấy đúng đoạn</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+main{max-width:1560px}
+.wb{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+@media (max-width:1050px){.wb{grid-template-columns:1fr}}
+.rail{display:flex;flex-direction:column;gap:12px;position:sticky;top:12px}
+.rail .card h3{margin:0 0 8px;font-size:.92rem}
+#reds{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+#reds button{font-family:var(--mono);font-size:.76rem;padding:5px 10px}
+.pick-actions{display:flex;gap:8px;margin-top:4px}
+.file{margin:0 0 12px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.file>div:first-child{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.file .nm{font-family:var(--mono);font-size:.8rem}
+.bar{display:flex;height:54px;border-radius:10px;overflow:hidden;background:var(--panel2);border:1px solid var(--line2);gap:2px;padding:2px}
+.seg{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:.7rem;font-family:var(--mono);min-width:26px;color:#10131a;font-weight:700;cursor:pointer;transition:opacity .3s,filter .3s,transform .2s;overflow:hidden;white-space:nowrap;border-radius:7px}
+.seg:hover{transform:translateY(-1px)}
+.seg.p0{background:var(--p0)}.seg.p1{background:var(--p1)}.seg.p2{background:var(--p2)}.seg.p3{background:var(--p3)}
+.seg.empty{background:repeating-linear-gradient(45deg,transparent,transparent 4px,var(--line2) 4px,var(--line2) 5px);color:var(--dim);flex:0 0 26px;font-weight:400}
+.seg.dim{opacity:.16;filter:grayscale(1)}
+.seg.sel{outline:2px solid var(--ink);outline-offset:1px;z-index:1}
+.idx{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.idx span{font-family:var(--mono);font-size:.68rem;border:1px solid var(--line2);border-radius:6px;padding:1px 7px;background:var(--panel2);color:var(--muted)}
+.idx span.hi{background:var(--honey);color:#1b1608;border-color:var(--honey)}
+.tabs button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#fly{position:fixed;inset:0;pointer-events:none;z-index:50}
+.token{position:fixed;padding:2px 8px;border-radius:7px;background:var(--honey);color:#1b1608;font-family:var(--mono);font-size:.72rem;font-weight:700}
+.explain p{margin:0 0 8px;font-size:.84rem;color:var(--muted)}
+.explain p b{color:var(--ink)}
+</style></head><body>
+<main>
+<div class="eyebrow">Số liệu · file shuffle</div>
+<h1>File shuffle: .data, .index và cách reduce task lấy đúng đoạn</h1>
+<p class="lead">Mỗi map task ghi <b>một file .data</b> gồm các đoạn nối nhau theo thứ tự p0, p1, p2, p3, kèm <b>một file .index</b> chứa các offset. Reduce task k không hỏi "dữ liệu của task nào", mà hỏi "đoạn pk của <i>mọi</i> file". Chọn một reduce task để xem nó đọc khoảng byte nào của từng file, ở executor nào. Kích thước là số đo thật (<a href="../docs/03-core-flow.md">03-core-flow</a> mục 1.7 và S2.c).</p>
+<div class="controls tabs" id="tabs"></div>
+<div class="wb">
+  <section id="files"></section>
+  <aside class="rail">
+    <div class="card">
+      <h3>Chọn reduce task đọc</h3>
+      <span id="reds"></span>
+      <div class="pick-actions"><button id="go" class="primary">Chạy fetch</button><button id="clr">Bỏ chọn</button></div>
+      <div class="legend"><span><i style="background:var(--p0)"></i>p0</span><span><i style="background:var(--p1)"></i>p1</span><span><i style="background:var(--p2)"></i>p2</span><span><i style="background:var(--p3)"></i>p3</span><span>ô sọc: đoạn rỗng (0 byte)</span></div>
+    </div>
+    <div class="card" id="plan"><h3>Kế hoạch đọc</h3><div data-empty="Chọn một reduce task ở trên." data-mood="curious"></div></div>
+    <div class="card explain"><h3>Cách đọc file .index</h3>
+    <p>File <code>.index</code> có N+1 offset (N = số reduce partition), mỗi offset 8 byte big-endian. Đoạn <code>pk</code> nằm ở khoảng <code>[offset[k], offset[k+1])</code> của file <code>.data</code>. Vì vậy reduce task đọc đúng một khoảng liên tục, không quét cả file.</p>
+    <p>Khi AQE gộp các partition liền nhau (ví dụ p0 và p1) thành một task, task đó đọc <b>một khoảng liền</b> <code>[offset[0], offset[2])</code> của mỗi file. File không đổi; chỉ cách đọc đổi (xem trang AQE).</p>
+    </div>
+  </aside>
+</div>
+</main>
+<div id="fly"></div>
+<script src="assets/data.js"></script><script src="assets/lib.js"></script><script src="shuffle-files.js"></script>
+</body></html>

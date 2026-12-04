@@ -1,0 +1,5 @@
+name: supermart
+storage: file:///tmp/pipeline-storage
+libraries:
+  - glob:
+      include: transformations/**
