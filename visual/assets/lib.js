@@ -35,19 +35,19 @@ function flipMove(node, target){
 /* Mèo: mặt mèo nhỏ với vài biểu cảm; mood() báo biểu cảm cho shell (index.html) khi trang được nhúng. */
 function catSvg(m = 'idle', size = 48) {
   const E = {
-    idle: '<path d="M14 25q3 3 6 0M28 25q3 3 6 0" fill="none" stroke="#ece8e1" stroke-width="2.2" stroke-linecap="round"/>',
-    run: '<g class="ey"><ellipse cx="17" cy="24" rx="2.6" ry="3.4" fill="#ece8e1"/><ellipse cx="31" cy="24" rx="2.6" ry="3.4" fill="#ece8e1"/><circle cx="17.9" cy="23" r=".9" fill="#141923"/><circle cx="31.9" cy="23" r=".9" fill="#141923"/></g>',
-    happy: '<path d="M14 26q3-5 6 0M28 26q3-5 6 0" fill="none" stroke="#ece8e1" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="13" cy="30" rx="3" ry="1.8" fill="#ff9eb8" opacity=".5"/><ellipse cx="35" cy="30" rx="3" ry="1.8" fill="#ff9eb8" opacity=".5"/>',
-    alarm: '<circle cx="17" cy="24" r="4.2" fill="#ece8e1"/><circle cx="31" cy="24" r="4.2" fill="#ece8e1"/><circle cx="17" cy="24.5" r="1.1" fill="#141923"/><circle cx="31" cy="24.5" r="1.1" fill="#141923"/><path d="M40 12q2.6 3.4 0 5.4q-2.6-2-0-5.4z" fill="#7db7ff"/>',
-    curious: '<g class="ey"><ellipse cx="17" cy="24" rx="2.6" ry="3.2" fill="#ece8e1"/><ellipse cx="31" cy="24" rx="3.3" ry="4" fill="#ece8e1"/><circle cx="18.2" cy="23" r=".9" fill="#141923"/><circle cx="32.4" cy="22.6" r="1.2" fill="#141923"/></g>'
+    idle: '<path d="M14 25q3 3 6 0M28 25q3 3 6 0" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/>',
+    run: '<g class="ey"><ellipse cx="17" cy="24" rx="2.6" ry="3.4" fill="var(--ink)"/><ellipse cx="31" cy="24" rx="2.6" ry="3.4" fill="var(--ink)"/><circle cx="17.9" cy="23" r=".9" fill="var(--panel)"/><circle cx="31.9" cy="23" r=".9" fill="var(--panel)"/></g>',
+    happy: '<path d="M14 26q3-5 6 0M28 26q3-5 6 0" fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="13" cy="30" rx="3" ry="1.8" fill="var(--accent)" opacity=".5"/><ellipse cx="35" cy="30" rx="3" ry="1.8" fill="var(--accent)" opacity=".5"/>',
+    alarm: '<circle cx="17" cy="24" r="4.2" fill="var(--ink)"/><circle cx="31" cy="24" r="4.2" fill="var(--ink)"/><circle cx="17" cy="24.5" r="1.1" fill="var(--panel)"/><circle cx="31" cy="24.5" r="1.1" fill="var(--panel)"/><path d="M40 12q2.6 3.4 0 5.4q-2.6-2-0-5.4z" fill="#7db7ff"/>',
+    curious: '<g class="ey"><ellipse cx="17" cy="24" rx="2.6" ry="3.2" fill="var(--ink)"/><ellipse cx="31" cy="24" rx="3.3" ry="4" fill="var(--ink)"/><circle cx="18.2" cy="23" r=".9" fill="var(--panel)"/><circle cx="32.4" cy="22.6" r="1.2" fill="var(--panel)"/></g>'
   }[m] || '';
-  const mouth = m === 'happy' ? '<path d="M20 33q4 5.5 8 0z" fill="#141923"/><path d="M22.4 35.4q1.6 1.4 3.2 0q-1.6-1-3.2 0z" fill="#ff9eb8"/>'
-    : m === 'alarm' ? '<ellipse cx="24" cy="35" rx="2" ry="2.6" fill="#141923"/>'
-    : '<path d="M24 31.4v1.6M21 34q3 2 3-1.2M27 34q-3 2-3-1.2" fill="none" stroke="#ece8e1" stroke-width="1.5" stroke-linecap="round"/>';
+  const mouth = m === 'happy' ? '<path d="M20 33q4 5.5 8 0z" fill="var(--panel)"/><path d="M22.4 35.4q1.6 1.4 3.2 0q-1.6-1-3.2 0z" fill="var(--accent)"/>'
+    : m === 'alarm' ? '<ellipse cx="24" cy="35" rx="2" ry="2.6" fill="var(--panel)"/>'
+    : '<path d="M24 31.4v1.6M21 34q3 2 3-1.2M27 34q-3 2-3-1.2" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round"/>';
   const tilt = m === 'curious' ? ' transform="rotate(-7 24 26)"' : '';
-  const flat = m === 'alarm' ? '<path d="M8 20L5 8l9 6zM40 20l3-12-9 6z" fill="#141923" stroke="#ece8e1" stroke-width="2.2" stroke-linejoin="round" opacity=".0"/>' : '';
-  const q = m === 'curious' ? '<text x="39" y="12" font-size="11" font-weight="800" fill="#ff9eb8" font-family="ui-rounded,system-ui">?</text>' : m === 'idle' ? '<text x="36" y="12" font-size="9" font-weight="800" fill="#ff9eb8" font-family="ui-rounded,system-ui">z</text>' : '';
-  return `<svg class="cat" data-m="${m}" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><g${tilt}><path d="M8 20L10 4l11 8q3-.6 6 0l11-8 2 16q2 14-16 20Q6 34 8 20z" fill="#1a202d" stroke="#ece8e1" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8l5 4-5 3zM36 8l-5 4 5 3z" fill="#ff9eb8"/>${flat}${E}<path d="M22 29h4l-2 2.4z" fill="#ff9eb8"/>${mouth}<path d="M9 29l-6-1M9 32l-6 2M39 29l6-1M39 32l6 2" stroke="#8f98ab" stroke-width="1.4" stroke-linecap="round"/></g>${q}</svg>`;
+  const flat = m === 'alarm' ? '<path d="M8 20L5 8l9 6zM40 20l3-12-9 6z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.2" stroke-linejoin="round" opacity=".0"/>' : '';
+  const q = m === 'curious' ? '<text x="39" y="12" font-size="11" font-weight="800" fill="var(--accent)" font-family="ui-rounded,system-ui">?</text>' : m === 'idle' ? '<text x="36" y="12" font-size="9" font-weight="800" fill="var(--accent)" font-family="ui-rounded,system-ui">z</text>' : '';
+  return `<svg class="cat" data-m="${m}" viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><g${tilt}><path d="M8 20L10 4l11 8q3-.6 6 0l11-8 2 16q2 14-16 20Q6 34 8 20z" fill="var(--panel2)" stroke="var(--ink)" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8l5 4-5 3zM36 8l-5 4 5 3z" fill="var(--accent)"/>${flat}${E}<path d="M22 29h4l-2 2.4z" fill="var(--accent)"/>${mouth}<path d="M9 29l-6-1M9 32l-6 2M39 29l6-1M39 32l6 2" stroke="#8f98ab" stroke-width="1.4" stroke-linecap="round"/></g>${q}</svg>`;
 }
 /* Ảnh mèo con ngơ ngác kèm ??? nhấp nhô: dùng ở các hộp thoại bấm từ dấu i. */
 function catLying(w = 92) {

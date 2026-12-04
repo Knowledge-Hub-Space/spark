@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Streaming: trigger, offset, state và checkpoint</title>
+<script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <style>
 .grid{display:grid;grid-template-columns:minmax(230px,1fr) minmax(360px,1.5fr) minmax(250px,1fr);gap:12px;align-items:start}
@@ -22,9 +23,9 @@
 .ph b{display:block;font-size:.62rem}
 #log{font-family:var(--mono);font-size:.72rem;max-height:150px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px;white-space:pre-wrap}
 #tree{font-family:var(--mono);font-size:.74rem;line-height:1.55}
-#tree .new{background:var(--honey);color:#1b1608;border-radius:3px;padding:0 3px}
+#tree .new{background:var(--honey);color:var(--on-honey);border-radius:3px;padding:0 3px}
 #tree .miss{color:var(--warn)}
-table.t td.up{background:var(--honey);color:#1b1608;font-weight:700}
+table.t td.up{background:var(--honey);color:var(--on-honey);font-weight:700}
 .flow{display:flex;gap:6px;align-items:stretch;margin:6px 0;flex-wrap:wrap}
 .flow .b{border:1.5px solid var(--line);border-radius:8px;padding:5px 8px;font-size:.74rem;background:var(--panel);flex:1 1 90px}
 .flow .b.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -35,7 +36,7 @@ table.t td.up{background:var(--honey);color:#1b1608;font-weight:700}
 .seg2{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg2 button{border:0;border-radius:0}
 .seg2 button.on{background:var(--accent-soft);color:var(--accent)}
-.lat{height:20px;border-radius:5px;margin:3px 0;font-size:.7rem;color:#10131a;font-weight:700;padding:0 6px;display:flex;align-items:center;white-space:nowrap}
+.lat{height:20px;border-radius:5px;margin:3px 0;font-size:.7rem;color:var(--on-color);font-weight:700;padding:0 6px;display:flex;align-items:center;white-space:nowrap}
 </style></head><body>
 <main>
 <div class="eyebrow">Mô phỏng · streaming</div>

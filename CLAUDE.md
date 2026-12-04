@@ -52,5 +52,6 @@ Sau khi sửa: `make check`. Kiểm tra web bằng cách mở trang và xem cons
 
 - Repo chưa có commit; không tự commit hay push khi người dùng chưa yêu cầu.
 - `visual/` không có thư viện ngoài, không bước build; sửa file rồi tải lại trang (`serve.py` tắt cache).
+- Màu: luôn dùng biến CSS trong `visual/assets/style.css` (có bảng sáng và tối); không viết mã màu cố định trong HTML, CSS, SVG hoặc JS của web.
 - Engine sơ đồ: mọi thứ là hàm của thời gian. Kịch bản có `build(opts)` trả `{E, lab, dim, init, badges, hide, ribbon}`; `purpose`, `data`, `query` có thể là hàm của tùy chọn. Chi tiết: `visual/README.md`.
 - Số thời gian (giây) là một lần chạy `local[2]` hoặc `local[4]`; không trình bày như benchmark.

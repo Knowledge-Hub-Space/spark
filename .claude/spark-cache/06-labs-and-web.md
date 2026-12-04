@@ -39,5 +39,6 @@ Trang chủ `index.html` nhúng các trang thành tab. Ba nhóm: **Kiến trúc 
 
 - Engine chung `archengine.js`, mỗi trang có `arch/<tên>.js` định nghĩa `SPEC` (nodes, edges, options, scenarios). Mọi thứ là hàm của thời gian nên tua được.
 - Huy hiệu 4.x: `badges` trong `build` của kịch bản; `rn: true` = theo release notes (nét đứt vàng).
+- Giao diện sáng/tối: `assets/theme.js` + biến màu trong `assets/style.css` (`html[data-theme="light"]`); không dùng mã màu cố định.
 - Số đo thật nằm ở `assets/data.js` (có `selfCheck()`).
 - Thêm trang: thêm một dòng vào `TABS` trong `index.html`.

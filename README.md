@@ -91,6 +91,7 @@ Gợi ý lộ trình lần đầu:
 | Thanh thời gian | Kéo để tua tới lui; mọi thứ là hàm của thời gian |
 | Danh sách bước ở cột phải | Bấm một bước để nhảy tới đó; mỗi bước có tiêu đề và giải thích |
 | Bấm vào một nút của sơ đồ | Xem vai trò của nút (Driver, Executor, MapOutputTracker...) |
+| Nút "Chế độ sáng/tối" (góc trên phải) | Đổi giao diện sáng hoặc tối; lựa chọn được nhớ, lần đầu theo cài đặt của hệ điều hành |
 | Nút Overview | Mục đích, dữ liệu và câu query của kịch bản, cùng cách đọc sơ đồ |
 | Huy hiệu cam (khi bật Spark 4.x) | Điểm khác của 4.x; liền nét là đã chạy lab, đứt vàng là chỉ theo release notes |
 

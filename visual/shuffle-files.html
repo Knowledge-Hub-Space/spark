@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>File shuffle: .data, .index và cách reduce task lấy đúng đoạn</title>
+<script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <style>
 main{max-width:1560px}
@@ -15,7 +16,7 @@ main{max-width:1560px}
 .file>div:first-child{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .file .nm{font-family:var(--mono);font-size:.8rem}
 .bar{display:flex;height:54px;border-radius:10px;overflow:hidden;background:var(--panel2);border:1px solid var(--line2);gap:2px;padding:2px}
-.seg{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:.7rem;font-family:var(--mono);min-width:26px;color:#10131a;font-weight:700;cursor:pointer;transition:opacity .3s,filter .3s,transform .2s;overflow:hidden;white-space:nowrap;border-radius:7px}
+.seg{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:.7rem;font-family:var(--mono);min-width:26px;color:var(--on-color);font-weight:700;cursor:pointer;transition:opacity .3s,filter .3s,transform .2s;overflow:hidden;white-space:nowrap;border-radius:7px}
 .seg:hover{transform:translateY(-1px)}
 .seg.p0{background:var(--p0)}.seg.p1{background:var(--p1)}.seg.p2{background:var(--p2)}.seg.p3{background:var(--p3)}
 .seg.empty{background:repeating-linear-gradient(45deg,transparent,transparent 4px,var(--line2) 4px,var(--line2) 5px);color:var(--dim);flex:0 0 26px;font-weight:400}
@@ -23,10 +24,10 @@ main{max-width:1560px}
 .seg.sel{outline:2px solid var(--ink);outline-offset:1px;z-index:1}
 .idx{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .idx span{font-family:var(--mono);font-size:.68rem;border:1px solid var(--line2);border-radius:6px;padding:1px 7px;background:var(--panel2);color:var(--muted)}
-.idx span.hi{background:var(--honey);color:#1b1608;border-color:var(--honey)}
+.idx span.hi{background:var(--honey);color:var(--on-honey);border-color:var(--honey)}
 .tabs button.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 #fly{position:fixed;inset:0;pointer-events:none;z-index:50}
-.token{position:fixed;padding:2px 8px;border-radius:7px;background:var(--honey);color:#1b1608;font-family:var(--mono);font-size:.72rem;font-weight:700}
+.token{position:fixed;padding:2px 8px;border-radius:7px;background:var(--honey);color:var(--on-honey);font-family:var(--mono);font-size:.72rem;font-weight:700}
 .explain p{margin:0 0 8px;font-size:.84rem;color:var(--muted)}
 .explain p b{color:var(--ink)}
 </style></head><body>

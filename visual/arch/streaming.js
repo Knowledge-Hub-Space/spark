@@ -24,7 +24,7 @@ const SPEC = {
   title: 'Chi tiết: streaming, offset, state và checkpoint',
   lead: 'Truy vấn streaming SuperMart (doanh thu theo region) chạy dài hạn. Thời gian các pha của micro-batch là <b>số đo thật</b> trên 3.5.5 (<code>03-core-flow</code> N9). Bỏ chọn "Spark 4.0" để xem sự khác biệt 3.5.5: không có <code>state/0/_metadata</code> và không đọc được state bằng State Data Source.',
   W: 1300, H: 650,
-  kc: {ck: '#ff9eb8'},
+  kc: {ck: 'var(--accent)'},
   groups: [['NGUỒN', 15, 230, 190, 150], ['DRIVER', 225, 30, 340, 600], ['EXECUTOR', 585, 30, 340, 430], ['CHECKPOINT (ĐĨA BỀN)', 945, 30, 340, 600]],
   nodes: {
     client: {x: 25, y: 30, w: 170, h: 72, k: 'client', ab: 'C', t: 'Client', s: 'code của người dùng|', d: 'Nơi viết truy vấn streaming: readStream.format("kafka") cùng option (bootstrap.servers, subscribe, startingOffsets) và writeStream với checkpointLocation. start() gửi truy vấn sang driver. Chỉ hiện ở kịch bản Kafka.'},

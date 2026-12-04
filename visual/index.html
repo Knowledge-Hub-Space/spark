@@ -2,6 +2,7 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spark Lab · flow trực quan</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M8 20L10 4l11 8q3-.6 6 0l11-8 2 16q2 14-16 20Q6 34 8 20z' fill='%23141923' stroke='%23ff9eb8' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <style>
 html,body{height:100%;overflow:hidden}
@@ -106,7 +107,7 @@ body{display:grid;grid-template-columns:268px minmax(0,1fr)}
 </style></head><body>
 <aside id="side">
   <div class="brand">
-    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 20L10 4l11 8q3-.6 6 0l11-8 2 16q2 14-16 20Q6 34 8 20z" fill="#1a202d" stroke="#ece8e1" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8l5 4-5 3zM36 8l-5 4 5 3z" fill="#ff9eb8"/><ellipse cx="17" cy="24" rx="2.6" ry="3.2" fill="#ece8e1"/><ellipse cx="31" cy="24" rx="2.6" ry="3.2" fill="#ece8e1"/><circle cx="17.8" cy="23" r=".9" fill="#141923"/><circle cx="31.8" cy="23" r=".9" fill="#141923"/><path d="M22 29h4l-2 2.4z" fill="#ff9eb8"/><path d="M24 31.4v1.6M21 34q3 2 3-1.2M27 34q-3 2-3-1.2" fill="none" stroke="#ece8e1" stroke-width="1.5" stroke-linecap="round"/><path d="M9 29l-6-1M9 32l-6 2M39 29l6-1M39 32l6 2" stroke="#8f98ab" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 20L10 4l11 8q3-.6 6 0l11-8 2 16q2 14-16 20Q6 34 8 20z" fill="var(--panel2)" stroke="var(--ink)" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 8l5 4-5 3zM36 8l-5 4 5 3z" fill="var(--accent)"/><ellipse cx="17" cy="24" rx="2.6" ry="3.2" fill="var(--ink)"/><ellipse cx="31" cy="24" rx="2.6" ry="3.2" fill="var(--ink)"/><circle cx="17.8" cy="23" r=".9" fill="var(--panel)"/><circle cx="31.8" cy="23" r=".9" fill="var(--panel)"/><path d="M22 29h4l-2 2.4z" fill="var(--accent)"/><path d="M24 31.4v1.6M21 34q3 2 3-1.2M27 34q-3 2-3-1.2" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round"/><path d="M9 29l-6-1M9 32l-6 2M39 29l6-1M39 32l6 2" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round"/></svg>
     <div><b>Spark Lab</b><span>SuperMart · 3.x so với 4.x</span></div>
   </div>
   <nav id="nav" aria-label="Các trang"></nav>
@@ -120,6 +121,7 @@ body{display:grid;grid-template-columns:268px minmax(0,1fr)}
   <header id="top">
     <button id="menu" aria-label="Mở menu">☰</button>
     <div id="crumb"><small id="cg"></small><b id="ct"></b><span id="cd"></span></div>
+    <button class="theme-btn" id="theme" type="button"></button>
     <div id="mascot" aria-live="polite"><div id="bub"></div><span id="face"></span></div>
     <a id="open" target="_blank" rel="noopener" hidden>Mở riêng ↗</a>
   </header>
@@ -134,7 +136,7 @@ const IC={
  query:'<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12"/>',
  sched:'<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
  shuf:'<path d="M4 7h4c4 0 4 10 8 10h4M4 17h4c1.6 0 2.6-1.2 3.4-2.6M14.6 9.6C15.4 8.2 16.4 7 18 7h2M17 4l3 3-3 3M17 14l3 3-3 3"/>',
- aqe:'<path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="#141923"/><circle cx="15" cy="12" r="2" fill="#141923"/><circle cx="8" cy="18" r="2" fill="#141923"/>',
+ aqe:'<path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="var(--panel)"/><circle cx="15" cy="12" r="2" fill="var(--panel)"/><circle cx="8" cy="18" r="2" fill="var(--panel)"/>',
  stream:'<path d="M3 12h3l2.5-6 4 12 2.5-6H21"/>',
  step:'<circle cx="12" cy="12" r="9"/><path d="M10 8.5l5 3.5-5 3.5z"/>',
  file:'<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -167,6 +169,11 @@ const TABS=[
  ['ver','ref','So sánh Spark 3.x và 4.x','versions.html','Mỗi thay đổi của 4.x thuộc loại nâng cấp cải thiện (cải thiện gì) hay thêm tính năng (giải quyết gì); luồng batch, luồng streaming và bảng lọc đầy đủ.','ver','tra cứu','cmp']
 ];
 const navEl=$('#nav'),fr=$('#frame'),home=$('#home');
+const themeBtn=$('#theme');
+function paintTheme(){const l=sparkTheme.get()==='light';themeBtn.textContent=l?'Chế độ tối':'Chế độ sáng';themeBtn.title='Đang ở chế độ '+(l?'sáng':'tối')+'; bấm để đổi';themeBtn.setAttribute('aria-label',themeBtn.title);}
+themeBtn.onclick=()=>sparkTheme.toggle();
+document.addEventListener('themechange',paintTheme);paintTheme();
+fr.addEventListener('load',()=>sparkTheme.push());
 let lastG=null,lastS=null;
 TABS.forEach(t=>{
   if(t[1]!==lastG){lastG=t[1];lastS=null;navEl.append(h('div',{class:'grp-t'},G[t[1]]));}
@@ -175,17 +182,17 @@ TABS.forEach(t=>{
   navEl.append(h('button',{class:'it','data-id':t[0],onclick:()=>show(t[0])},h('span',{html:svgi(t[5])}),t[2]));
 });
 const cat=`<svg viewBox="0 0 300 250" role="img" aria-label="Mèo ngủ trên máy chủ" style="width:100%;height:auto">
-<g><rect x="30" y="170" width="236" height="26" rx="8" fill="#1a202d" stroke="#343e53"/><rect x="30" y="200" width="236" height="26" rx="8" fill="#1a202d" stroke="#343e53"/><rect x="30" y="140" width="236" height="26" rx="8" fill="#1a202d" stroke="#343e53"/>
-<circle class="led" cx="52" cy="153" r="3.5" fill="#6fe0be"/><circle class="led b" cx="66" cy="153" r="3.5" fill="#f6cf6b"/><circle class="led c" cx="52" cy="183" r="3.5" fill="#6fe0be"/><circle class="led" cx="66" cy="183" r="3.5" fill="#7db7ff"/><circle class="led b" cx="52" cy="213" r="3.5" fill="#ff9eb8"/><circle class="led c" cx="66" cy="213" r="3.5" fill="#6fe0be"/>
-<path d="M150 153h96M150 183h96M150 213h96" stroke="#252c3b" stroke-width="3" stroke-linecap="round"/></g>
-<g class="cat-tail"><path d="M206 138c30 4 42-20 32-38" fill="none" stroke="#ece8e1" stroke-width="12" stroke-linecap="round"/><path d="M206 138c30 4 42-20 32-38" fill="none" stroke="#141923" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9" opacity=".25"/></g>
-<path d="M82 140c-6-34 18-52 66-52s78 20 70 52z" fill="#ece8e1"/>
-<path d="M96 96l-6-30 26 14zM150 80l24-16 6 28z" fill="#ece8e1" transform="translate(-26 -6)"/>
-<path d="M102 70l-4-20 18 10z" fill="#ff9eb8" opacity="0"/>
-<g transform="translate(-4 -2)"><path d="M70 100c-4-26 8-46 38-46s42 20 38 46c-3 14-16 22-38 22s-35-8-38-22z" fill="#ece8e1"/><path d="M76 66l-4-28 24 14zM140 52l24-14-4 28z" fill="#ece8e1"/><path d="M80 62l-1-14 11 7zM146 55l11-7-1 14z" fill="#ff9eb8"/>
-<path d="M88 92q6 6 12 0M120 92q6 6 12 0" fill="none" stroke="#141923" stroke-width="2.6" stroke-linecap="round"/><path d="M106 102h8l-4 4.4z" fill="#ff9eb8"/><path d="M110 106.4v3M105 111q5 3 5-1.8M115 111q-5 3-5-1.8" fill="none" stroke="#141923" stroke-width="1.6" stroke-linecap="round"/>
-<path d="M70 100l-18-3M70 106l-17 5M150 100l18-3M150 106l17 5" stroke="#8f98ab" stroke-width="1.5" stroke-linecap="round"/><ellipse cx="86" cy="104" rx="7" ry="4" fill="#ff9eb8" opacity=".35"/><ellipse cx="134" cy="104" rx="7" ry="4" fill="#ff9eb8" opacity=".35"/></g>
-<text class="zz" x="176" y="52" font-family="ui-rounded,system-ui" font-size="18" font-weight="700" fill="#ff9eb8">z</text><text class="zz b" x="192" y="36" font-family="ui-rounded,system-ui" font-size="13" font-weight="700" fill="#ff9eb8">z</text>
+<g><rect x="30" y="170" width="236" height="26" rx="8" fill="var(--panel2)" stroke="var(--line2)"/><rect x="30" y="200" width="236" height="26" rx="8" fill="var(--panel2)" stroke="var(--line2)"/><rect x="30" y="140" width="236" height="26" rx="8" fill="var(--panel2)" stroke="var(--line2)"/>
+<circle class="led" cx="52" cy="153" r="3.5" fill="var(--mint)"/><circle class="led b" cx="66" cy="153" r="3.5" fill="var(--honey)"/><circle class="led c" cx="52" cy="183" r="3.5" fill="var(--mint)"/><circle class="led" cx="66" cy="183" r="3.5" fill="var(--sky)"/><circle class="led b" cx="52" cy="213" r="3.5" fill="var(--accent)"/><circle class="led c" cx="66" cy="213" r="3.5" fill="var(--mint)"/>
+<path d="M150 153h96M150 183h96M150 213h96" stroke="var(--line)" stroke-width="3" stroke-linecap="round"/></g>
+<g class="cat-tail"><path d="M206 138c30 4 42-20 32-38" fill="none" stroke="var(--ink)" stroke-width="12" stroke-linecap="round"/><path d="M206 138c30 4 42-20 32-38" fill="none" stroke="var(--panel)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9" opacity=".25"/></g>
+<path d="M82 140c-6-34 18-52 66-52s78 20 70 52z" fill="var(--ink)"/>
+<path d="M96 96l-6-30 26 14zM150 80l24-16 6 28z" fill="var(--ink)" transform="translate(-26 -6)"/>
+<path d="M102 70l-4-20 18 10z" fill="var(--accent)" opacity="0"/>
+<g transform="translate(-4 -2)"><path d="M70 100c-4-26 8-46 38-46s42 20 38 46c-3 14-16 22-38 22s-35-8-38-22z" fill="var(--ink)"/><path d="M76 66l-4-28 24 14zM140 52l24-14-4 28z" fill="var(--ink)"/><path d="M80 62l-1-14 11 7zM146 55l11-7-1 14z" fill="var(--accent)"/>
+<path d="M88 92q6 6 12 0M120 92q6 6 12 0" fill="none" stroke="var(--panel)" stroke-width="2.6" stroke-linecap="round"/><path d="M106 102h8l-4 4.4z" fill="var(--accent)"/><path d="M110 106.4v3M105 111q5 3 5-1.8M115 111q-5 3-5-1.8" fill="none" stroke="var(--panel)" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M70 100l-18-3M70 106l-17 5M150 100l18-3M150 106l17 5" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/><ellipse cx="86" cy="104" rx="7" ry="4" fill="var(--accent)" opacity=".35"/><ellipse cx="134" cy="104" rx="7" ry="4" fill="var(--accent)" opacity=".35"/></g>
+<text class="zz" x="176" y="52" font-family="ui-rounded,system-ui" font-size="18" font-weight="700" fill="var(--accent)">z</text><text class="zz b" x="192" y="36" font-family="ui-rounded,system-ui" font-size="13" font-weight="700" fill="var(--accent)">z</text>
 </svg>`;
 function renderHome(){
   const pipe=[['1','Client','plan lazy'],['2','Catalyst','parse → physical'],['3','DAG','cắt ở Exchange'],['4','Task','trên executor'],['5','Shuffle','.data + .index'],['6','Kết quả','4 dòng']];

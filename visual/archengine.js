@@ -3,8 +3,8 @@
    build trả về {E, lab, dim, init}; mọi thứ là hàm của thời gian T nên tua được. */
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, a = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); kids.forEach(c => e.append(c)); return e; };
-const COL = {v4: '#ff8a3d', ctl: '#7db7ff', data: '#6fe0be', meta: '#f6cf6b', res: '#ece8e1', fail: '#ff6b6b'};
-const KC = Object.assign({client: '#6fe0be', drv: '#b5a3ff', exe: '#f6cf6b', store: '#8fd3ff', st: '#f4a8e0'}, SPEC.kc || {});
+const COL = {v4: 'var(--v4)', ctl: 'var(--sky)', data: 'var(--mint)', meta: 'var(--honey)', res: 'var(--ink)', fail: 'var(--coral)'};
+const KC = Object.assign({client: 'var(--mint)', drv: 'var(--lilac)', exe: 'var(--honey)', store: 'var(--store)', st: 'var(--pink)'}, SPEC.kc || {});
 
 /* Bảng dữ liệu SuperMart (đúng như 03-core-flow mục 0.1 và các lab). */
 const OR = [[1, 'S1', 'Sua', 10, '2026-10-02', 0], [2, 'S2', 'Banh', 5, '2026-10-03', 0], [3, 'S1', 'Sua', 20, '2026-09-15', 0], [4, 'S3', 'Sua', 7, '2026-10-05', 0],
@@ -43,7 +43,7 @@ for (const id in NODES) {
   const n = NODES[id], g = sv('g', {class: 'node', transform: `translate(${n.x},${n.y})`});
   const iy = (n.h - 28) / 2;
   g.append(sv('rect', {class: 'bx', width: n.w, height: n.h, rx: 12}), sv('rect', {x: 10, y: iy, width: 28, height: 28, rx: 8, fill: KC[n.k], opacity: .9}));
-  const ab = sv('text', {x: 24, y: iy + 19, 'text-anchor': 'middle', fill: '#0a0d13', 'font-size': 14, 'font-weight': 800}); ab.textContent = n.ab;
+  const ab = sv('text', {x: 24, y: iy + 19, 'text-anchor': 'middle', fill: 'var(--canvas)', 'font-size': 14, 'font-weight': 800}); ab.textContent = n.ab;
   const ty = n.h > 60 ? 27 : 28, t = sv('text', {class: 't', x: 48, y: ty}), s1 = sv('text', {class: 's', x: 48, y: ty + 18}), s2 = sv('text', {class: 's', x: 48, y: ty + 31});
   g.append(ab, t, s1, s2); g.onclick = () => select(id);
   gN.append(g); NL[id] = {g, t, s1, s2, tx: n.t, sx: n.s};
@@ -76,9 +76,9 @@ function load(name) {
   SC.badges.forEach(b => { if (b.at == null) { const e = SC.E.find(e => e.title && e.title.startsWith(b.step)); b.at = e ? e.t : 0; } });
   SC.badges.forEach(b => {
     const N = NODES[b.n], i = cnt[b.n] = (cnt[b.n] || 0), w = b.text.length * 6.4 + 16; cnt[b.n]++;
-    const col = b.rn ? '#e0c070' : '#ff8a3d';
-    const g = sv('g', {class: 'bd', transform: `translate(${Math.max(4, N.x + N.w - w + 8)},${N.y - 10 - i * 20})`}, sv('rect', {width: w, height: 17, rx: 8.5, fill: b.rn ? '#241f0e' : '#2a1608', stroke: col, 'stroke-width': 1.4, 'stroke-dasharray': b.rn ? '3 2' : ''}));
-    const t = sv('text', {x: w / 2, y: 12, 'text-anchor': 'middle', fill: b.rn ? '#f0d890' : '#ffc9a0'}); t.textContent = b.text; g.append(t);
+    const col = b.rn ? 'var(--rn)' : 'var(--v4)';
+    const g = sv('g', {class: 'bd', transform: `translate(${Math.max(4, N.x + N.w - w + 8)},${N.y - 10 - i * 20})`}, sv('rect', {width: w, height: 17, rx: 8.5, fill: b.rn ? 'var(--rn-bg2)' : 'var(--v4-bg)', stroke: col, 'stroke-width': 1.4, 'stroke-dasharray': b.rn ? '3 2' : ''}));
+    const t = sv('text', {x: w / 2, y: 12, 'text-anchor': 'middle', fill: b.rn ? 'var(--rn-text)' : 'var(--v4-text)'}); t.textContent = b.text; g.append(t);
     gB.append(g); BD.push({b, g});
   });
   $('#rib').textContent = SC.ribbon || ''; $('#lg4').style.display = SC.badges.length ? '' : 'none';

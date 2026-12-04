@@ -12,6 +12,10 @@ cd visual && python3 serve.py 8765
 
 Rồi vào `http://localhost:8765/`. Mở thẳng `index.html` bằng file:// cũng chạy được. `index.html` là trang tổng quan duy nhất cần mở: các trang bên dưới được nhúng thành tab (`#arch`, `#catalyst`, `#sched`, `#shuf`, `#aqe`, `#stream`, `#batch`, `#ver`), nên không phải chuyển trang.
 
+## Chế độ sáng và tối
+
+Nút ở góc trên phải của `index.html` đổi giao diện. Lựa chọn lưu trong `localStorage` (khóa `spark-theme`); chưa chọn thì theo `prefers-color-scheme`. Cách hoạt động: `assets/theme.js` (nạp ở `<head>` của mọi trang) đặt `data-theme` trên `<html>`; `assets/style.css` định nghĩa bảng màu tối ở `:root` và ghi đè ở `html[data-theme="light"]`. Trang nhúng nhận theme qua `postMessage`. Khi viết CSS hoặc SVG mới, dùng biến (`var(--panel)`, `var(--ink)`, `var(--canvas)`...) thay cho mã màu cố định, nếu không trang sẽ sai màu ở một chế độ.
+
 ## Cách tổ chức các trang
 
 Thanh bên và trang tổng quan chia các trang thành ba nhóm (định nghĩa ở `TABS`, `G`, `SUBS` trong `index.html`):
