@@ -1,0 +1,75 @@
+---
+title: "Stage và task"
+description: "Plan bị cắt ở đâu, số task đến từ đâu, và một task sống từ lúc nhận việc tới lúc báo xong như thế nào."
+section: flow
+order: 2
+prerequisites: [flow/query-plan]
+related: [flow/shuffle, ref/architecture]
+---
+
+## Cắt ở chỗ phải đổi dữ liệu
+
+Có hai loại bước trong một plan:
+
+| Loại | Cần gì | Ví dụ | Cắt stage? |
+|---|---|---|---|
+| **Narrow** | Chỉ dữ liệu của chính partition mình | Lọc, chọn cột, broadcast join, cộng tạm | Không |
+| **Wide** | Dữ liệu từ nhiều partition | `groupBy`, window, SortMergeJoin | Có, tại Exchange |
+
+Các bước narrow liền nhau được gộp vào một stage, và một task làm liền một mạch. Đó là lý do lọc, join và cộng tạm của SuperMart nằm chung trong Stage 1.
+
+<Diagram id="query-plan" />
+
+## Số task đến từ đâu
+
+<Compare
+  columns={["Trong ví dụ", "Ở quy mô thật", "Do cấu hình nào"]}
+  rows={[
+    { label: "Stage đọc file", values: ["3 (ba file nhỏ)", "mỗi 128 MB một task", "spark.sql.files.maxPartitionBytes"] },
+    { label: "Stage sau shuffle", values: ["4", "200 nếu để mặc định", "spark.sql.shuffle.partitions"] },
+    { label: "Sau khi AQE gộp", values: ["1", "tùy kích thước thật", "spark.sql.adaptive.*"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md 1.5">Số ở cột đầu đọc từ `statusTracker`: 1 task cho job chuẩn bị, rồi 3, 4, 4.</Claim>
+
+## Có hai job, không phải một
+
+Truy vấn có một action nhưng sinh ra hai job:
+
+<Steps>
+  <Step title="Job chuẩn bị, 1 task">
+    Đọc `stores`, gom 4 dòng về driver, rồi phát cho mọi executor. Đây là Stage 0.
+  </Step>
+  <Step title="Job chính, 3 stage">
+    Stage 1 đọc và cộng tạm, Stage 2 cộng cuối, Stage 3 xếp hạng. Stage 1 chờ bảng cửa hàng có sẵn rồi mới chạy.
+  </Step>
+</Steps>
+
+## Vòng đời của một task
+
+<Steps>
+  <Step title="Nhận">Driver gửi đoạn plan ở dạng nhị phân, partition cần xử lý, và vị trí các đoạn shuffle cần đọc nếu có.</Step>
+  <Step title="Chạy">Executor chạy đoạn code đã được biên dịch gộp. Task không biết task khác tồn tại.</Step>
+  <Step title="Để lại kết quả">Ghi file shuffle xuống đĩa của executor, hoặc trả kết quả nếu là stage cuối.</Step>
+  <Step title="Báo">Gửi số liệu về driver. Với map task, báo kèm kích thước từng đoạn đã ghi.</Step>
+</Steps>
+
+<Claim level="background" source="docs/03-core-flow.md 1.6" />
+
+## Stage sau chờ stage trước
+
+Task của Stage 2 cần dữ liệu từ **mọi** task của Stage 1, nên phải chờ cả ba xong. Một task chậm làm cả stage sau chờ theo. Trong cùng một stage thì ngược lại: task chạy độc lập, miễn còn chỗ trống.
+
+Ví dụ một cụm có 2 executor, mỗi cái 2 core, tức 4 chỗ. Ba task của Stage 1 chạy cùng lúc và thừa một chỗ. Bốn task của Stage 2 vừa đủ bốn chỗ. <Claim level="illustration" source="docs/03-core-flow.md 1.6" />
+
+<Callout variant="pitfall" title="Nhiều executor hơn chưa chắc nhanh hơn">
+  Stage 1 chỉ có 3 task vì chỉ có 3 partition. Thêm máy thứ tư thì máy đó ngồi chờ. Muốn song song hơn phải có nhiều partition hơn.
+</Callout>
+
+<Quiz
+  question="Đọc 300 GB Parquet, mặc định 128 MB mỗi partition. Stage đọc có khoảng bao nhiêu task?"
+  options={["200", "khoảng 2.400", "bằng số executor"]}
+  answer={1}
+  explanation="Stage đọc file lấy số task theo số partition đầu vào: 300 GB chia 128 MB khoảng 2.400. Con số 200 là của stage sau shuffle."
+/>

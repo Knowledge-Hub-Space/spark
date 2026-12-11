@@ -1,0 +1,11 @@
+{
+  "title": "Spark 3.x đến 4.x",
+  "sections": [
+    { "id": "start", "title": { "vi": "Bắt đầu", "en": "Start" } },
+    { "id": "spark", "title": { "vi": "Lộ trình Spark", "en": "Learning Spark" } },
+    { "id": "flow", "title": { "vi": "Đi sâu từng bước", "en": "Step by step" } },
+    { "id": "streaming", "title": { "vi": "Streaming", "en": "Streaming" } },
+    { "id": "changes", "title": { "vi": "3.x và 4.x thêm gì", "en": "What 3.x and 4.x add" } },
+    { "id": "ref", "title": { "vi": "Tra cứu và vận hành", "en": "Reference" } }
+  ]
+}

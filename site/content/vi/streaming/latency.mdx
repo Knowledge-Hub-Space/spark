@@ -1,0 +1,109 @@
+---
+title: "Độ trễ và Real-time Mode"
+description: "Vì sao micro-batch bị chặn bởi nhịp trigger, Continuous Processing thiếu gì, và Real-time Mode của 4.x đổi điều gì."
+section: streaming
+order: 3
+prerequisites: [streaming/loop]
+related: [streaming/state, ref/evidence]
+---
+
+## Xe buýt và băng chuyền
+
+<Compare
+  columns={["Micro-batch", "Xử lý từng bản ghi"]}
+  rows={[
+    { label: "Ngoài đời", values: ["Xe buýt chạy theo giờ", "Băng chuyền"] },
+    { label: "Một hóa đơn vừa tới", values: ["Chờ chuyến kế tiếp, đi cùng cả xe", "Được xử lý ngay"] },
+    { label: "Độ trễ", values: ["Nhịp trigger cộng thời gian chạy một đợt", "Cỡ mili giây"] },
+    { label: "Tài nguyên", values: ["Chỉ cần khi có đợt", "Phải giữ người đứng cạnh suốt"] },
+    { label: "Engine", values: ["Spark, mặc định", "Flink, Kafka Streams"] },
+  ]}
+/>
+
+<Claim level="background" source="docs/03-core-flow.md N9.9" />
+
+## Đo micro-batch
+
+Nguồn sinh 5 dòng mỗi giây, trigger 2 giây. Độ trễ tính từ lúc dòng sinh ra tới lúc đợt xử lý tới nó:
+
+| Bản | Nhanh nhất | Chậm nhất |
+|---|---|---|
+| 3.5.5 | 0,84 giây | 2,67 giây |
+| 4.0.0 | 0,62 giây | 2,47 giây |
+
+<Claim level="measured" source="docs/03-core-flow.md N9.9, labs/05_supermart_flow/streaming_modes.py">Một lần chạy trên `local[2]`, không phải benchmark.</Claim>
+
+Dòng nào tới ngay sau khi một đợt vừa bắt đầu phải chờ gần trọn 2 giây. Giới hạn đến từ nhịp trigger, không phải do tính chậm.
+
+## Continuous Processing thiếu một thứ
+
+Spark có sẵn một chế độ chạy thường trực từ bản 2.3, vẫn ở mức thử nghiệm. Thử trên cả 3.5.5 và 4.0.0:
+
+| Truy vấn | Kết quả |
+|---|---|
+| Chọn cột, lọc | Chạy được |
+| `groupBy(...).count()` | Lỗi: `Continuous processing does not support Aggregate operations` |
+
+<Claim level="measured" source="docs/03-core-flow.md N9.9" />
+
+Màn hình của SuperMart cần `groupBy` theo khu vực, nên chế độ này không dùng được.
+
+## Real-time Mode của 4.x
+
+<Callout variant="note" title="Không phải micro-batch rút xuống 100 ms">
+  Một chu trình micro-batch gồm hỏi offset, lập plan, giao task, ghi checkpoint. Riêng phần chạy job trong lab đã mất hơn một giây, nên không thể lặp mỗi 100 ms. Real-time Mode đổi **cách chạy**, không chỉ đổi nhịp.
+</Callout>
+
+Vẫn bốn hóa đơn của đợt 3, nhưng không đi chung chuyến nữa. Bấm **Tự chạy** để xem từng đơn chạy thẳng tới màn hình, rồi so với [vòng micro-batch](/vi/streaming/loop).
+
+<StepPlayer id="realtime-loop" />
+
+### So từng điểm
+
+<Compare
+  columns={["Micro-batch", "Real-time Mode"]}
+  highlight={1}
+  rows={[
+    { label: "Lập plan, giao task", values: ["Mỗi trigger", "Một lần ở đầu mỗi batch dài, cỡ phút"] },
+    { label: "Task", values: ["Đọc xong khoảng đã chốt rồi kết thúc", "Chạy suốt batch dài, dòng nào tới xử lý dòng đó"] },
+    { label: "Stage sau", values: ["Chờ stage trước ghi xong file", "Chạy cùng lúc với stage trước"] },
+    { label: "Shuffle", values: ["Qua file trên đĩa", "Đẩy thẳng dòng sang (pipelined shuffle)"] },
+    { label: "Checkpoint", values: ["Sau mỗi đợt", "Theo nhịp batch dài"] },
+    { label: "Độ trễ", values: ["0,62 đến 2,67 giây với trigger 2 giây (đo)", "cỡ 100 ms (nhà phát hành công bố)"] },
+  ]}
+/>
+
+<Claim level="release-notes" source="docs/03-core-flow.md N9.9">Chưa chạy Real-time Mode trong repo. Databricks công bố P99 dưới 150 ms. Coi đây là số của nhà cung cấp, phụ thuộc loại việc.</Claim>
+
+| Bản | Hỗ trợ |
+|---|---|
+| 4.1 | Truy vấn không có state (lọc, chuyển đổi), bằng Scala |
+| 4.2 | Thêm cách bật từ PySpark |
+| 4.3 | Truy vấn có state như `groupBy`. Đây là thứ màn hình SuperMart cần |
+
+<Claim level="release-notes" source="docs/05-versions/spark-4x.md" />
+
+### Cái giá
+
+- Task chạy suốt nên **chiếm chỗ suốt**, và phải đủ chỗ cho mọi stage chạy cùng lúc.
+- Vị trí đang đọc nằm trong bộ nhớ của task. Chết giữa batch dài thì đọc lại từ lần chốt gần nhất.
+- Phụ thuộc nguồn. Lợi ích đến từ việc task giữ một consumer đọc liên tục, như Kafka. Nguồn là thư mục file không có kiểu đọc đó.
+
+<Claim level="background" source="docs/03-core-flow.md N9.9">Suy luận từ thiết kế. Xem tài liệu chính thức của bản bạn dùng trước khi dựa vào, nhất là danh sách nguồn và đích được hỗ trợ.</Claim>
+
+## Chọn thế nào
+
+| Bạn cần | Chọn |
+|---|---|
+| Bảng cập nhật mỗi vài giây hay vài phút | Micro-batch. Đơn giản, chỉ tốn máy khi có việc |
+| Dưới một giây, có `groupBy`, đang dùng 4.3 | Thử Real-time Mode, tự đo với nguồn của bạn |
+| Vài mili giây cho từng bản ghi | Engine xử lý từng bản ghi như Flink |
+
+<Claim level="background" />
+
+<Quiz
+  question="Giảm trigger từ 2 giây xuống 100 ms thì độ trễ sẽ còn khoảng 100 ms?"
+  options={["Đúng, vì độ trễ bằng nhịp trigger", "Không, vì riêng việc chạy một đợt đã mất lâu hơn thế"]}
+  answer={1}
+  explanation="Trong lab, chạy job của một đợt mất hơn một giây. Nhịp ngắn hơn thời gian chạy một đợt thì đợt sau vẫn phải chờ đợt trước."
+/>

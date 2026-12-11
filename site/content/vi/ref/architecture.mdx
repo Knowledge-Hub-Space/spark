@@ -1,0 +1,93 @@
+---
+title: Kiến trúc chi tiết
+description: "Các vai trò, hai chế độ client, bộ nhớ, chịu lỗi và chỗ driver chạy."
+section: ref
+order: 1
+prerequisites: [spark/system-flow]
+related: [changes/connect, flow/failure]
+---
+
+Trang này dành cho lúc bạn đã quen với [toàn cảnh](/vi/spark/system-flow) và cần tra kỹ từng phần.
+
+## Các vai trò
+
+<Diagram id="spark-architecture" />
+
+| Thành phần | Trách nhiệm | Hỏng thì sao |
+|---|---|---|
+| **Driver** | Giữ SparkSession, biên dịch truy vấn thành plan, chia stage và task, theo dõi tiến độ, thu kết quả | Mất cả ứng dụng |
+| **Executor** | Một JVM chạy nhiều task, giữ cache, ghi và đọc shuffle | Task được chạy lại ở nơi khác |
+| **Cluster manager** | Cấp tài nguyên, không hiểu truy vấn | Không xin thêm được executor |
+| **External shuffle service** | Giữ dữ liệu shuffle tách khỏi vòng đời executor | |
+
+<Claim level="background" source="docs/02-architecture.md mục 1" />
+
+Cluster manager có ba loại: Kubernetes, YARN, Standalone. 4.0 gỡ Mesos và thêm Spark Kubernetes Operator. <Claim level="release-notes" source="docs/02-architecture.md mục 1, SPARK-45923" />
+
+## Hai chế độ client
+
+<Compare
+  columns={["Spark Classic", "Spark Connect"]}
+  rows={[
+    { label: "Client và driver", values: ["Cùng JVM (PySpark dùng Py4J)", "Tách tiến trình, gửi plan chưa phân giải qua gRPC, nhận Arrow"] },
+    { label: "Phía client cần", values: ["Cả bản phân phối Spark", "Client mỏng, pyspark-client khoảng 1,5 MB ở 4.0"] },
+    { label: "Ngôn ngữ", values: ["Scala, Java, Python, R", "Thêm Go, Swift, Rust"] },
+    { label: "Client hỏng không kéo theo driver", values: [false, true] },
+    { label: "Có từ", values: ["Luôn có", "3.4; 4.0 gần đầy đủ API"] },
+  ]}
+/>
+
+<Claim level="release-notes" source="docs/02-architecture.md mục 2">Số đo trên 4.1.4 nằm ở [Spark Connect](/vi/changes/connect).</Claim>
+
+## Bên trong một executor
+
+| Phần | Làm gì |
+|---|---|
+| Task thread | Mỗi core chạy một task |
+| BlockManager | Giữ cache, bản broadcast và đoạn shuffle |
+| File shuffle | Nằm trên đĩa cục bộ, executor khác tới lấy |
+
+### Vì sao chạy nhanh: Tungsten
+
+- **Gộp toán tử thành một hàm** (whole-stage codegen). Trong plan, các toán tử cùng số `*(2)` là một hàm chung.
+- **Dữ liệu ở dạng nhị phân** (`UnsafeRow`), có thể nằm ngoài heap của JVM, bớt việc cho bộ dọn rác.
+- **Đọc Parquet và ORC theo cột, cả lô** (vectorized reader).
+
+### Khi thiếu bộ nhớ
+
+Phần bộ nhớ để tính (sort, aggregate, join) và phần để cache **dùng chung một vùng**, bên nào cần thì lấn sang bên kia. Vẫn thiếu thì task ghi tạm ra đĩa (spill) rồi đọc lại. Chậm đi, nhưng không sập. <Claim level="background" source="docs/02-architecture.md mục 3, docs/01-overview.md 3.4" />
+
+## Chịu lỗi
+
+| Chuyện xảy ra | Spark làm gì |
+|---|---|
+| Một task lỗi | Thử lại task đó |
+| Mất file shuffle | Báo `FetchFailed`, chạy lại map task đã tạo ra file |
+| Một task chậm bất thường | Chạy thêm bản sao ở máy khác, lấy bản xong trước (speculative execution) |
+| Máy sắp bị thu hồi, có báo trước | Chuyển block và file shuffle đi trước (từ 3.1) |
+| Cả truy vấn streaming dừng | Đọc checkpoint, làm tiếp đúng chỗ |
+
+<Claim level="background" source="docs/02-architecture.md mục 4, docs/01-overview.md 3.5">Kịch bản chi tiết ở [Khi có máy hỏng](/vi/flow/failure).</Claim>
+
+## Driver chạy ở đâu
+
+| Mode | Driver nằm ở | Dùng khi |
+|---|---|---|
+| `local[*]` | Cùng tiến trình, trên một máy | Học và thử. Lab của repo dùng `local[2]` |
+| `local-cluster[...]` | Một máy, nhưng executor là tiến trình riêng | Thử nghiệm cần thấy nhiều executor thật |
+| client | Máy bạn gửi job | Làm việc tương tác |
+| cluster | Trong cụm: YARN AM hoặc pod Kubernetes | Job chạy theo lịch |
+
+<Claim level="background" source="docs/02-architecture.md mục 5" />
+
+## Tra nhanh các khái niệm
+
+| Khái niệm | Nghĩa |
+|---|---|
+| Catalog | Nơi tra tên bảng, schema, partition: Hive metastore, Unity, Iceberg hoặc Delta catalog |
+| DataFrame | Bảng phân tán có schema. RDD là tầng thấp hơn, không có schema |
+| Data locality | Ưu tiên chạy task ở nơi gần dữ liệu |
+| Dynamic allocation | Tự xin thêm hoặc trả bớt executor |
+| Watermark | Mốc để streaming biết dữ liệu quá trễ và dọn state cũ |
+
+<Claim level="background" source="docs/01-overview.md mục 3" />

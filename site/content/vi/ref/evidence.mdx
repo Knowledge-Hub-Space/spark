@@ -1,0 +1,54 @@
+---
+title: "Mức độ kiểm chứng"
+description: "Phần nào của sổ đã chạy thật, phần nào lấy từ release notes, phần nào là suy luận."
+section: ref
+order: 7
+related: [ref/labs]
+---
+
+Trang này giúp bạn quyết định tin con số nào tới đâu. Nếu định dựa vào một điều chưa kiểm chứng để triển khai, hãy thử nó trước.
+
+## Đã chạy trong lab
+
+| Image | Dùng để đo |
+|---|---|
+| `apache/spark:3.5.5-python3` | Plan SuperMart, AQE, ANSI ra 22.0, WindowGroupLimit, bloom filter, streaming `groupBy`, Python UDF |
+| `apache/spark:4.0.0-python3` | Plan SuperMart, file shuffle trên 2 executor, ANSI báo lỗi, collation, VARIANT, Python Data Source, State Data Source, pipe |
+| `apache/spark:4.1.4-python3` | Spark Connect, Declarative Pipelines, SQL scripting, recursive CTE, bloom filter |
+| `apache/spark:4.2.1-python3` | QUALIFY, dữ liệu không gian, Arrow UDF mặc định |
+| `apache/spark:4.3.0-python3` | JSON_TABLE, ASOF JOIN, chế độ một task |
+
+Những lab cần `pandas`, `pyarrow`, `grpcio` chạy trên image `spark-lab` dựng từ cùng các bản trên.
+
+## Chưa chạy, chỉ theo release notes
+
+- Real-time Mode (4.1, 4.3) và mọi con số độ trễ của nó
+- Timer và TTL của `transformWithState`
+- Đặt tên nguồn, AQE cho streaming không state, tự sửa snapshot, checksum cho dòng state
+- Change Data Capture, SCD 2, metric view, `NEAREST BY`
+- JDBC và REST của Connect
+- Chạy lại shuffle ở mức cả truy vấn, BloomFilter V2, web UI của 4.2
+- Dynamic Partition Pruning, push-based shuffle, host-local read, decommissioning
+
+## Suy luận hoặc kiến thức nền
+
+| Điều được nói | Vì sao chưa chắc |
+|---|---|
+| 4.1 so checksum của hai lần chạy để biết có khác không | Suy từ tên tính năng SPARK-51756, release notes không mô tả cơ chế |
+| 3.x đoán stage không tất định theo loại toán tử | Release notes 3.0 và 3.2 không nhắc tới |
+| Đổi số partition không chia lại state đã có | Chưa thử trong lab |
+| Nguồn trong checkpoint 3.x nhận theo thứ tự khai báo | Chưa thử trong lab |
+| Kịch bản hóa đơn bị tính hai lần | Minh họa. Lab không ép được executor chết giữa hai stage |
+| 4.3 được hỗ trợ 6 tháng | Áp quy tắc chung, trang chính sách không ghi riêng |
+
+## Đọc số giây cho đúng
+
+Thời gian trong sổ (độ trễ streaming, 2 triệu dòng qua Python UDF, các pha của một đợt) là **một lần chạy** trên máy cá nhân với `local[2]` hoặc `local[4]`. Chúng cho thấy cái nào lâu hơn cái nào, không cho biết cụm của bạn sẽ mất bao lâu.
+
+Số dòng, số byte, số task và hình dạng plan thì lặp lại được: cùng dữ liệu, cùng bản, cùng cấu hình sẽ ra như vậy.
+
+## Nguồn
+
+Nội dung sổ rút từ `docs/` của repo. Số liệu gốc, lệnh chạy và danh sách release notes đã đọc nằm ở `docs/03-core-flow.md` và `REFERENCE.md`.
+
+<Claim level="background" source="REFERENCE.md" />

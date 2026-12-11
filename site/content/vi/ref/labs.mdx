@@ -1,0 +1,128 @@
+---
+title: "Chạy lab"
+description: "Tự chạy lại mọi số đo trong sổ bằng Docker: lệnh nào, trên bản nào, nhìn vào đâu."
+section: ref
+order: 6
+related: [ref/exercises, ref/evidence]
+---
+
+Trang này để xem Spark chạy thật. Muốn tự viết rồi kiểm tra kết quả thì làm [bài tập](/vi/ref/exercises).
+
+Chỉ cần Docker. Mỗi lab là một file PySpark chạy trên image chính thức `apache/spark`.
+
+## Lần chạy đầu
+
+<Steps>
+  <Step title="Chạy truy vấn SuperMart, AQE tắt">
+    Bạn sẽ thấy nguyên ba stage và physical plan.
+
+    ```bash
+    make lab LAB=05_supermart_flow/lab.py TARGET=spark4 ARGS=false
+    ```
+  </Step>
+  <Step title="Chạy lại, AQE bật">
+    Tìm `AQEShuffleRead coalesced` trong plan. Số task giảm.
+
+    ```bash
+    make lab LAB=05_supermart_flow/lab.py TARGET=spark4 ARGS=true
+    ```
+  </Step>
+  <Step title="So 3.5 với 4.x">
+    Lệnh này chạy hai bản rồi in ra phần khác nhau.
+
+    ```bash
+    make lab-both LAB=02_ansi_behavior/lab.py
+    ```
+  </Step>
+</Steps>
+
+Mỗi lab in các đoạn `=== tiêu đề ===` kèm dòng "Quan sát" cho biết cần nhìn gì.
+
+## Chọn phiên bản Spark
+
+`TARGET=spark4` là 4.0.0, `TARGET=spark35` là 3.5.5. Muốn bản khác thì đặt biến:
+
+```bash
+SPARK4_IMAGE=apache/spark:4.3.0-python3 make lab LAB=06_new_versions/lab.py
+```
+
+## Lab nào cho trang nào
+
+| Trang | Lab | Bản |
+|---|---|---|
+| [Từ code tới kế hoạch](/vi/flow/query-plan) | `01_core_flow/lab.py`, `05_supermart_flow/lab.py` | 3.5, 4.x |
+| [Một lần shuffle](/vi/flow/shuffle) | `05_supermart_flow/shuffle_files.py`, `executors.py` | 3.5, 4.x |
+| [AQE](/vi/flow/aqe) | `05_supermart_flow/aqe.py`, `join_switch.py` | 3.5, 4.x |
+| [Dữ liệu đến liên tục](/vi/streaming/loop) | `05_supermart_flow/streaming_driver_loop.py`, `streaming_flow.py` | 3.5, 4.x |
+| [Cuốn sổ cộng dồn](/vi/streaming/state) | `07_spark4_on_supermart/b_streaming_tws.py` | 4.0 |
+| [Độ trễ](/vi/streaming/latency) | `05_supermart_flow/streaming_modes.py` | 3.5, 4.x |
+| [Spark Connect](/vi/changes/connect) | `07_spark4_on_supermart/run_connect.sh` | 4.1 |
+| [Dữ liệu vào](/vi/changes/data-types) | `05_supermart_flow/extras.py`, `07_spark4_on_supermart/a_variant_pds.py` | 4.0 |
+| [SQL](/vi/changes/sql) | `06_new_versions/sql_programming.py` | 4.1 |
+| | `06_new_versions/qualify_plan.py` | 4.2 |
+| | `06_new_versions/asof_json_plan.py` | 4.3 |
+| [Pipelines](/vi/changes/pipelines) | `07_spark4_on_supermart/run_pipeline.sh` | 4.1 |
+| [Bớt việc trước khi shuffle](/vi/changes/engine) | `06_new_versions/runtime_filter.py` | 3.5, 4.1 |
+| | `06_new_versions/single_task_simple.py` | 4.3 |
+| [Python](/vi/changes/data-python) | `05_supermart_flow/python_udf.py` | 3.5, 4.x |
+| | `06_new_versions/geo.py` | 3.5, 4.1, 4.2 |
+
+## Lab cần thêm thư viện
+
+Image chính thức không có `pandas`, `pyarrow`, `grpcio`. Vài lab cần chúng: Python UDF và cả lab 07. Dựng image phụ một lần cho mỗi phiên bản:
+
+```bash
+make image VERSION=4.2.1
+```
+
+```bash
+SPARK4_IMAGE=spark-lab:4.2.1 make lab LAB=05_supermart_flow/python_udf.py
+```
+
+### Lab 07: bốn lệnh riêng
+
+Lab này cần image phụ cho 4.0.0 và 4.1.4. Hai lab đầu chạy qua `run.sh`, hai lab sau mở container trực tiếp vì chúng tự khởi động server hoặc pipeline. Chạy từ thư mục `labs/`.
+
+```bash
+./build-image.sh 4.0.0 && ./build-image.sh 4.1.4
+```
+
+VARIANT và Python Data Source:
+
+```bash
+SPARK4_IMAGE=spark-lab:4.0.0 ./run.sh 07_spark4_on_supermart/a_variant_pds.py spark4
+```
+
+`transformWithState` và đọc state như một bảng:
+
+```bash
+SPARK4_IMAGE=spark-lab:4.0.0 ./run.sh 07_spark4_on_supermart/b_streaming_tws.py spark4
+```
+
+Declarative Pipelines:
+
+```bash
+docker run --rm -u 0 -v "$PWD":/labs -w /tmp spark-lab:4.1.4 bash /labs/07_spark4_on_supermart/run_pipeline.sh
+```
+
+Spark Connect:
+
+```bash
+docker run --rm -u 0 -v "$PWD":/labs -w /tmp spark-lab:4.1.4 bash /labs/07_spark4_on_supermart/run_connect.sh
+```
+
+<Callout variant="pitfall" title="Thiếu pandas thì lab vẫn chạy, nhưng ra plan khác">
+  Spark lặng lẽ quay về cách chuyển dữ liệu cũ. Plan hiện `BatchEvalPython` thay vì `ArrowEvalPython`, không khớp với sổ.
+</Callout>
+
+## Nghịch thử
+
+- Đổi mục tiêu gộp của AQE xuống 200 byte. Stage 2 thành mấy task? Đáp án ở [AQE](/vi/flow/aqe).
+
+```bash
+make lab LAB=05_supermart_flow/aqe.py TARGET=spark4 ARGS="200 1b false"
+```
+
+- Chạy lab QUALIFY trên 4.1.4 để thấy `PARSE_SYNTAX_ERROR`, rồi trên 4.2.1 để thấy nó chạy.
+
+<Claim level="background" source="README.md mục 5, labs/README.md" />

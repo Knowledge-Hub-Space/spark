@@ -1,0 +1,92 @@
+---
+title: "Declarative Pipelines"
+description: "Khai báo từng bảng, để Spark tự suy ra bảng nào chạy trước và bảng nào chạy cùng lúc."
+section: changes
+order: 6
+prerequisites: [changes/overview-4x]
+related: [changes/data-python]
+---
+
+Các trang trước nói về **một** truy vấn. Thứ tự các stage bên trong nó do Spark lo. Hệ thống thật có **nhiều** bảng, bảng này đọc từ bảng kia. Ai lo thứ tự giữa các bảng?
+
+## Mỗi sáng sáu giờ
+
+Giám đốc SuperMart muốn bốn bảng sẵn sàng trước giờ làm:
+
+| Bảng | Lấy từ |
+|---|---|
+| `orders_clean`: hóa đơn quý này | file orders |
+| `revenue_by_region_product`: doanh thu theo khu vực và món | `orders_clean` |
+| `top2_by_region`: hai món đầu mỗi khu | `revenue_by_region_product` |
+| `sales_by_product`: doanh thu theo món | `orders_clean` |
+
+<Compare
+  columns={["3.x", "4.1"]}
+  highlight={1}
+  rows={[
+    { label: "Mỗi bảng là", values: ["Một script hoặc một lệnh riêng", "Một file SQL khai báo"] },
+    { label: "Thứ tự nằm ở", values: ["Airflow, cron hoặc người viết", "Mệnh đề FROM, Spark tự suy ra"] },
+    { label: "Chạy song song", values: ["Nếu người viết nhớ khai báo", "Tự động cho các nhánh độc lập"] },
+    { label: "Thêm một bảng", values: ["Sửa cả định nghĩa và thứ tự, ở hai nơi", "Thêm một file"] },
+  ]}
+/>
+
+<Claim level="background" source="docs/03-core-flow.md N5" />
+
+## Không file nào ghi thứ tự
+
+<CodeBlock lang="text" title="Thư mục dự án" code={`pipeline/
+  spark-pipeline.yml                    tên, nơi lưu, danh sách file
+  transformations/
+    01_orders_clean.sql
+    02_revenue_by_region_product.sql
+    03_top2_by_region.sql
+    04_sales_by_product.sql`} />
+
+<CodeBlock lang="sql" title="Rút gọn từ hai file" highlight={[3, 7]} code={`CREATE MATERIALIZED VIEW orders_clean AS
+  SELECT ...
+  FROM parquet.\`/tmp/sm/orders\` WHERE order_date >= '2026-10-01';
+
+CREATE MATERIALIZED VIEW sales_by_product AS
+  SELECT ...
+  FROM orders_clean GROUP BY product_id;`} />
+
+Dòng `FROM orders_clean` là toàn bộ thông tin Spark cần để biết bảng nào phải có trước. Gom lại, nó dựng được đồ thị này:
+
+<Diagram id="pipeline-graph" />
+
+## Chạy thật
+
+Lệnh là `spark-pipelines run`, gọi từ terminal hoặc bộ lập lịch, không phải `spark.sql`. Log rút gọn:
+
+<CodeBlock lang="text" title="Spark 4.1.4" code={`orders_clean               QUEUED, PLANNING, STARTING, RUNNING, COMPLETED
+sales_by_product           RUNNING     hai bảng này chạy cùng lúc,
+revenue_by_region_product  RUNNING     sau khi orders_clean xong
+top2_by_region             chỉ bắt đầu khi revenue_by_region_product COMPLETED
+Run is COMPLETED.`} />
+
+| Bảng | Kết quả |
+|---|---|
+| `orders_clean` | 10 dòng, bỏ đơn 3 và 11 |
+| `revenue_by_region_product` | Bac Banh 11, Bac Sua 33, Nam Banh 20, Nam Nuoc 4, Nam Sua 19 |
+| `top2_by_region` | Bac Sua 33, Bac Banh 11, Nam Banh 20, Nam Sua 19 |
+| `sales_by_product` | Banh 31 (4 đơn), Nuoc 4 (1 đơn), Sua 52 (5 đơn) |
+
+<Claim level="measured" source="docs/03-core-flow.md N5, labs/07_spark4_on_supermart/run_pipeline.sh" />
+
+Nhìn kỹ thì `revenue_by_region_product` là kết quả sau Stage 2, còn `top2_by_region` là kết quả sau Stage 3 ở bài [Dữ liệu biến đổi ra sao?](/vi/spark/data-flow). Mỗi bảng vẫn là một truy vấn bình thường, đi qua đủ các bước đã học. Pipeline chỉ là lớp điều phối bên trên.
+
+## Các bản sau
+
+4.2 thêm Auto CDC kiểu SCD 1, 4.3 thêm SCD 2 giữ lịch sử. Xem [Python và dữ liệu mở rộng](/vi/changes/data-python). <Claim level="release-notes" source="docs/05-versions/spark-4x.md" />
+
+<Callout variant="tip" title="Muốn tự chạy">
+  Môi trường Python cần thêm `pyyaml` và `zstandard`. Image lab của repo có sẵn, xem [Chạy lab](/vi/ref/labs).
+</Callout>
+
+<Quiz
+  question="Vì sao `sales_by_product` và `revenue_by_region_product` chạy cùng lúc được?"
+  options={["Vì nằm ở hai file khác nhau", "Vì cả hai chỉ đọc orders_clean, không đọc lẫn nhau", "Vì có cùng số dòng"]}
+  answer={1}
+  explanation="Spark nhìn mệnh đề FROM. Hai bảng này không bảng nào cần bảng nào, nên là hai nhánh độc lập của đồ thị."
+/>

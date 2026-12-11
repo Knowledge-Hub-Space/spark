@@ -39,7 +39,7 @@ Bac-Sua = 10 + 15 + 8 = 33 (đơn 3 bị loại). Tổng theo khu vực (dùng �
 | Stage 3 | 4 task, chỉ T3.2 có dữ liệu (sort, rank, lọc) ra 4 dòng |
 | Broadcast | `stores` qua một job riêng (Stage 0), thêm 1 task; tổng 11 task (+1 broadcast = 12) |
 | Exchange #1 | 648 byte, 4 partition (172 / 172 / 0 / 304) |
-| Exchange #2 | 137 byte, một file |
+| Exchange #2 | AQE tắt: 5 dòng, 285 byte, 4 file (86 / 86 / 0 / 113); AQE bật: 4 dòng, 137 byte, một file |
 | AQE bật | Stage 2: 4 task thành 1; Stage 3: 4 task thành 1 (bỏ qua tách partition lệch vì join đã broadcast) |
 
 ## Quy mô lớn (ước lượng minh họa, không phải số đo)

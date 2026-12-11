@@ -35,6 +35,7 @@ Mỗi tính năng mới của Spark gần như luôn "cắm" vào **đúng một
 | [04-components](04-components/README.md) | Từng thành phần (SQL, AQE, shuffle, streaming, PySpark...) qua các version | Tra cứu theo thành phần |
 | [05-versions](05-versions/) | Từng version 3.0 đến 4.3 thêm gì; bảng so sánh; lịch phát hành | Tra cứu theo version |
 | [06-migration](06-migration-3x-to-4x.md) | Checklist nâng cấp 3.5 lên 4.x | Lên kế hoạch nâng cấp |
+| [labs/exercises/](../labs/exercises/README.md) | Tự viết được chưa? 7 bài, có code kiểm tra kết quả | Sau mỗi phần |
 | [labs/](../labs/README.md) | Chạy lại các số liệu trong tài liệu bằng image Docker chính thức | Kiểm chứng |
 
 **Cách đọc 03-core-flow:** Phần 1 (1.1 đến 1.11) là khung không phụ thuộc version. Phần 2 (V1 đến V9) cho thấy 3.x giải quyết những điểm yếu nào của khung. Phần 3 (N1 đến N11) cho thấy 4.x cải thiện hoặc thêm gì, đặt vào đúng bước của khung; N9 mở rộng khung sang streaming.
@@ -56,8 +57,10 @@ Các tài liệu dùng nhãn khác nhau cho cùng một dòng chảy; bảng nà
 
 ## Cách dùng repo
 
-1. Đọc 01 và 02 để nắm vai trò, sau đó đọc **Phần 1 của 03-core-flow** và chạy `labs/05_supermart_flow` để tự thấy plan, stage, file shuffle với đúng 12 dòng dữ liệu.
-2. Đọc Phần 2 rồi Phần 3 của 03-core-flow. Mỗi mục có "hình dung đời thực", so sánh 3.x với 4.x và nhãn độ tin cậy (đã chạy hoặc theo release notes).
+Thích học bằng hình thì chạy `make web` và đọc cuốn sổ: cùng nội dung, có sơ đồ động và flow 3D. Đọc bằng file Markdown thì theo thứ tự:
+
+1. Đọc 01 và 02 để nắm vai trò, sau đó đọc **Phần 1 của 03-core-flow** và chạy `labs/05_supermart_flow` để tự thấy plan, stage, file shuffle với đúng 12 dòng dữ liệu. Sau đó làm bài tập 1 đến 4 (`make exercise EX=1`).
+2. Đọc Phần 2 rồi Phần 3 của 03-core-flow. Mỗi mục có "hình dung đời thực", so sánh 3.x với 4.x và nhãn độ tin cậy (đã chạy hoặc theo release notes). Sau đó làm bài tập 5 đến 7.
 3. Với từng version, tra `05-versions/` (mỗi file có bản đồ sang mục tương ứng của core flow).
 4. Chạy lab tương ứng bằng **cả Spark 3.5 và 4.x** để thấy khác biệt hành vi (ANSI, State Data Source, Arrow UDF...).
 5. Dùng `comparison.md` như cheat-sheet ôn tập.

@@ -1,0 +1,124 @@
+---
+title: "Từng thành phần qua các bản"
+description: "Chín mảng của Spark, mỗi mảng thêm gì từ 3.0 đến 4.3. Dùng để tra, không cần đọc liền mạch."
+section: ref
+order: 2
+related: [ref/compare, changes/overview-4x]
+---
+
+Mỗi mảng dưới đây chỉ liệt kê những mốc chính. Mã JIRA đầy đủ nằm trong `docs/05-versions/` của repo.
+
+<Claim level="release-notes" source="docs/04-components/README.md, docs/05-versions/" />
+
+## SQL engine
+
+Tác động từ lúc đọc câu lệnh tới lúc chọn thuật toán. Xem [Từ code tới kế hoạch](/vi/flow/query-plan).
+
+| Bản | Thêm |
+|---|---|
+| 3.0 | Nền ANSI, join hint, Dynamic Partition Pruning |
+| 3.2 | ANSI ổn định (vẫn tắt), `try_cast` |
+| 3.3 | Runtime bloom filter |
+| 3.4 | `DEFAULT` cho cột, lateral column alias, `GROUP BY ALL`, `OFFSET`, parameterized SQL |
+| 3.5 | `IDENTIFIER()`, named argument, WindowGroupLimit |
+| 4.0 | ANSI mặc định, VARIANT, collation, SQL UDF, biến phiên, pipe, `EXECUTE IMMEDIATE` |
+| 4.1 | SQL scripting GA, recursive CTE, 77 hàm mới |
+| 4.2 | QUALIFY, `NEAREST BY`, metric view, dữ liệu không gian |
+| 4.3 | ASOF JOIN, JSON_TABLE, UNNEST theo chuẩn |
+
+## AQE
+
+| Bản | Thêm |
+|---|---|
+| 3.0 | Gộp partition, đổi cách join, tách partition lệch |
+| 3.2 | Bật mặc định, chạy cùng Dynamic Partition Pruning |
+| 3.4 | Dùng số liệu của stage đã xong |
+| 4.1 | Dùng được cho streaming không có state |
+| 4.2 | Web UI so sánh plan đầu và plan cuối |
+
+## Shuffle và lập lịch
+
+| Bản | Thêm |
+|---|---|
+| 3.0 | Lập lịch biết tới GPU |
+| 3.1 | Đặt tài nguyên theo stage, host-local read |
+| 3.2 | Push-based shuffle, checksum cho block |
+| 4.0 | CRC32C, `ShuffleCleanupMode` |
+| 4.1 | Chạy lại cả stage dựa trên checksum, Netty native |
+| 4.2 | Chạy lại ở mức cả truy vấn |
+| 4.3 | Pipelined shuffle, phục vụ Real-time Mode |
+
+## Nguồn dữ liệu (DSv2)
+
+| Bản | Thêm |
+|---|---|
+| 3.0 | Catalog plugin |
+| 3.2 | Đẩy phép tổng hợp xuống nguồn |
+| 3.3 | Thao tác theo dòng, đẩy top-N xuống JDBC |
+| 3.4, 3.5 | `MERGE ... NOT MATCHED BY SOURCE`, MERGE và UPDATE theo phần thay đổi |
+| 4.0 | Đọc XML có sẵn, Python Data Source, stored procedure |
+| 4.1 | Ràng buộc bảng, đẩy join xuống nguồn, MERGE đổi được schema |
+
+## Structured Streaming
+
+Xem [nhóm trang Streaming](/vi/streaming/loop).
+
+| Bản | Thêm |
+|---|---|
+| 3.1 | History Server cho streaming, thêm kiểu stream-stream join |
+| 3.2 | State store RocksDB, session window |
+| 3.3 | `Trigger.AvailableNow` |
+| 3.4 | Theo dõi tiến độ bất đồng bộ, logic có state từ Python |
+| 3.5 | Changelog checkpoint, truyền watermark, `dropDuplicatesWithinWatermark` |
+| 4.0 | `transformWithState`, State Data Source |
+| 4.1 | Real-time Mode cho truy vấn không state |
+| 4.2 | Đặt tên nguồn, state V4 cho stream-stream join |
+| 4.3 | Real-time Mode cho truy vấn có state |
+
+## PySpark
+
+| Bản | Thêm |
+|---|---|
+| 3.0 | Pandas UDF theo type hint |
+| 3.1 | Type hint toàn bộ API, cài bằng pip |
+| 3.2 | Pandas API trên Spark |
+| 3.3, 3.4 | Profiler cho UDF, profiler bộ nhớ, client Connect |
+| 3.5 | UDTF, Arrow UDF (tự bật), mã lỗi rõ hơn |
+| 4.0 | API vẽ biểu đồ, Python Data Source, pandas 2 |
+| 4.1 | Arrow UDTF, cần Python 3.10 |
+| 4.2 | Python UDF dùng Arrow mặc định |
+| 4.3 | Cần Python 3.11, thử nghiệm dịch Python UDF sang biểu thức Spark |
+
+## Spark Connect
+
+| Bản | Thêm |
+|---|---|
+| 3.4 | Client Python |
+| 3.5 | Scala ổn định, client Go, streaming |
+| 4.0 | `pyspark-client`, client Swift, ML |
+| 4.1 | JDBC driver |
+| 4.3 | REST endpoints |
+
+Xem [Spark Connect](/vi/changes/connect).
+
+## MLlib
+
+| Bản | Thêm |
+|---|---|
+| 3.0 | Sample weight, factorization machine, RobustScaler |
+| 3.1 | UnivariateFeatureSelector |
+| 3.4 | TorchDistributor |
+| 3.5 | DeepSpeed, một phần ML trên Connect |
+| 4.0 | ML trên Connect, target encoding |
+
+Phần này ít đổi ở 4.1 đến 4.3. Dự án thường dùng Spark để chuẩn bị dữ liệu, rồi huấn luyện bằng framework khác. <Claim level="background" source="docs/04-components/README.md mục 8" />
+
+## Triển khai và vận hành
+
+| Bản | Thêm |
+|---|---|
+| 3.1 | Kubernetes ổn định, decommissioning |
+| 3.3 | Thay executor luân phiên, Volcano |
+| 4.0 | Kubernetes Operator, log có cấu trúc, endpoint Prometheus bật sẵn |
+| 4.2 | Web UI mới, chạy trên Java 25 |
+| 4.3 | Web UI siết chặt bảo mật mặc định (CSP) |

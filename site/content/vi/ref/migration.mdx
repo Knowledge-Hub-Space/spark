@@ -1,0 +1,86 @@
+---
+title: "Nâng cấp từ 3.5 lên 4.x"
+description: "Kiểm kê gì trước, thay đổi nào dễ làm sai số liệu, và đi theo thứ tự nào để đỡ rủi ro."
+section: ref
+order: 5
+prerequisites: [changes/overview-4x]
+related: [ref/releases, changes/data-types]
+---
+
+Có hai nhóm rủi ro: **không chạy được** (nền tảng) và **chạy được nhưng ra khác** (hành vi). Nhóm đầu lộ ra ngay. Nhóm sau cần đối chiếu số liệu.
+
+## Thứ tự nên đi
+
+<Steps>
+  <Step title="Lên bản 3.5 mới nhất">Bật cảnh báo deprecation và dọn chúng trước.</Step>
+  <Step title="Bật ANSI ngay trên 3.5">Đặt `spark.sql.ansi.enabled=true`, chạy lại bộ test. Đây là cách thấy lỗi sớm và an toàn nhất, vì chỉ đổi một thứ.</Step>
+  <Step title="Dựng 4.x song song">Chạy cùng job ở hai bên, so kết quả và so `explain()`.</Step>
+  <Step title="Cân nhắc Spark Connect">Tách client khỏi cụm thì những lần nâng cấp sau đỡ đau hơn.</Step>
+  <Step title="Dự án mới thì bắt đầu ở 4.x">Không có lý do để bắt đầu trên 3.5 rồi nâng sau.</Step>
+</Steps>
+
+<Claim level="background" source="docs/06-migration-3x-to-4x.md">Chiến lược gợi ý của tài liệu này.</Claim>
+
+## Kiểm kê nền tảng
+
+| Cần kiểm | Yêu cầu của 4.x | Chạm vào đâu |
+|---|---|---|
+| Scala | Chỉ 2.13 | Mọi jar, UDF, connector viết cho 2.12 phải build lại |
+| Java | 17 trở lên, bỏ 8 và 11 | Driver, executor, thư viện cũ |
+| Python | 3.9 (4.0), 3.10 (4.1), 3.11 (4.3) | **Cả** client và mọi executor |
+| Thư viện Python | NumPy 1.21, PyArrow 11, pandas 2 trở lên. 4.3 cần NumPy 1.23.2 | Python UDF, pandas UDF |
+| Mesos | Đã gỡ | Chuyển sang YARN, Kubernetes hoặc Standalone |
+| `javax.*` | Đổi sang `jakarta.*` (Jetty 11, Jersey 3) | Plugin, servlet, UDF có dùng |
+| SparkR | Deprecated | |
+
+<Claim level="release-notes" source="docs/06-migration-3x-to-4x.md, docs/05-versions/spark-4x.md" />
+
+Các thư viện đi kèm 4.0 cũng lên bản lớn: Hadoop 3.4.1, Parquet 1.15, ORC 2.x, Arrow 18.
+
+## Thay đổi làm khác kết quả
+
+<Callout variant="warning" title="ANSI là thay đổi lớn nhất">
+  Cast sai, tràn số, chia cho 0 giờ báo lỗi. Có thể tạm đặt `spark.sql.ansi.enabled=false` để chạy tiếp, nhưng khi đó bạn giữ luôn những con số thiếu mà không biết. Về lâu dài dùng `try_cast`, `try_divide` ở đúng chỗ. Xem [ví dụ đơn 13](/vi/changes/data-types).
+</Callout>
+
+| Thay đổi ở 4.0 | Nên làm |
+|---|---|
+| Đổi timestamp sang int bị tràn thì ra NULL; sửa `null IN (rỗng)`; sửa nhân chia decimal | Đối chiếu số liệu hai bên |
+| `array_insert` với chỉ số âm đếm từ 1 | Tìm và rà lại các câu dùng hàm này |
+| ORC nén ZSTD mặc định | Kiểm tra công cụ cũ có đọc được file mới không |
+| CSV nhiều dòng không còn cắt cột | Xem lại tốc độ đọc CSV |
+| So sánh `CHAR` luôn đệm khoảng trắng | Kiểm tra các điều kiện trên cột `CHAR` |
+| Event log tự xoay vòng, endpoint Prometheus bật sẵn | Kiểm tra dung lượng đĩa và cấu hình thu metric |
+| Pandas API bỏ nhiều hàm cũ, `numeric_only` đổi mặc định | Chạy test, đọc cảnh báo của 3.5 |
+
+| Thay đổi ở 4.2 và 4.3 | Nên làm |
+|---|---|
+| 4.2: Python UDF dùng Arrow mặc định | Cài `pandas`, `pyarrow` ở executor, nếu không sẽ quay về cách cũ |
+| 4.2: `INSERT OVERWRITE` thay phân vùng theo kiểu dynamic | Rà các job ghi đè bảng có partition |
+| 4.2: tùy chọn đặt ở từng lần ghi thắng cấu hình của session | Tìm chỗ đặt cả hai mà giá trị khác nhau |
+| 4.2: `collect_set` gộp NaN và -0.0 | Đối chiếu nếu dữ liệu có hai giá trị này |
+| 4.3: `mapInPandas` phải trả đúng iterator | Rà các hàm trả list |
+| 4.3: `GROUP BY GROUPING SETS (())` trên dữ liệu rỗng trả 1 dòng | Xem lại báo cáo có thể gặp dữ liệu rỗng |
+| 4.3: `ceil`, `floor` bị tràn thì báo lỗi khi bật ANSI | Dùng kiểu số rộng hơn |
+
+<Claim level="release-notes" source="docs/06-migration-3x-to-4x.md, docs/05-versions/spark-4x.md">Riêng ANSI và Arrow đã chạy trong lab.</Claim>
+
+## Cái gì không đổi
+
+Bài SuperMart ra cùng plan, cùng file shuffle, cùng kết quả trên 3.5.5 và 4.0.0. Luồng streaming `groupBy` ra cùng 15, 30, 44. Nếu hai bên của bạn lệch nhau, hãy nghi các dòng trong bảng trên trước. <Claim level="measured" source="docs/03-core-flow.md 2.0, N9.6" />
+
+## Trước khi chuyển hẳn
+
+- [ ] Bộ test chạy xanh trên 3.5 với ANSI bật
+- [ ] Mọi jar đã build cho Scala 2.13 và chạy trên Java 17
+- [ ] Phiên bản Python giống nhau ở client và mọi executor
+- [ ] Tổng của các báo cáo chính khớp giữa hai bên
+- [ ] Công cụ đọc file kết quả mở được ORC nén ZSTD
+- [ ] Dung lượng cho event log và bộ thu metric đã kiểm tra
+
+<Quiz
+  question="Vì sao nên bật ANSI trên 3.5 trước, thay vì đợi lên 4.0?"
+  options={["Vì 3.5 chạy nhanh hơn khi bật ANSI", "Vì khi đó chỉ một thứ thay đổi, lỗi hiện ra là do dữ liệu bẩn chứ không do nền tảng", "Vì 4.0 không cho tắt ANSI"]}
+  answer={1}
+  explanation="Nâng cấp đổi cùng lúc Scala, Java, Python và hành vi. Tách riêng phần ANSI ra làm trước giúp biết chắc lỗi đến từ đâu."
+/>

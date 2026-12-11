@@ -1,0 +1,76 @@
+---
+title: "Vì sao Spark ra đời?"
+description: "3 tỷ hóa đơn, một câu hỏi, và vì sao một máy mạnh hơn không giải được."
+section: spark
+order: 2
+topic: spark
+part: problem
+prerequisites: [spark/what]
+---
+
+## Bài toán thật
+
+SuperMart có 1.000 cửa hàng. Cuối ngày, mỗi cửa hàng gửi hóa đơn về kho trung tâm. Sau một năm có 3 tỷ hóa đơn, cất trong hàng chục nghìn thùng ở nhiều kho. Mỗi hóa đơn ghi mã cửa hàng, sản phẩm, số lượng, giá và thời gian.
+
+Giám đốc hỏi: **doanh thu từng khu vực trong quý này, và 10 món bán chạy nhất mỗi khu vực?**
+
+Một người lật từng tờ, tra khu vực rồi cộng vào sổ. Mỗi tờ vài giây, 3 tỷ tờ là hàng chục năm. <Claim level="illustration" source="docs/01-overview.md 2.1, 2.2" />
+
+## Hai cái khó cùng lúc
+
+- **Quá nhiều để một bộ não đọc.** Máy nhanh gấp đôi chỉ giảm nửa thời gian, vẫn là hàng chục năm.
+- **Quá lớn để một chỗ chứa.** Một bàn không để hết giấy, một máy không chứa hết dữ liệu trong bộ nhớ.
+
+Mua máy mạnh hơn chỉ dời giới hạn đi một đoạn. Chia việc cho nhiều người giải quyết cả hai, nhưng sinh ra câu hỏi mới: **chia rồi thì gom lại thế nào cho đúng?**
+
+## Cùng bài toán ngoài đời
+
+<Analogy
+  icon="receipt"
+  title="Phòng kế toán và hàng chục nghìn thùng hóa đơn"
+  labels={{ real: "Phòng kế toán", tech: "Spark" }}
+  mapping={[
+    { real: "Kế toán trưởng: lập kế hoạch, giao việc", tech: "Driver" },
+    { real: "Nhân viên: mỗi người vài thùng", tech: "Executor" },
+    { real: "Một thùng hóa đơn", tech: "Partition" },
+    { real: "Phiếu việc: làm gì với một thùng, xong thì nộp", tech: "Task" },
+    { real: "Chia giấy vào hộp dán nhãn rồi gom lại", tech: "Shuffle" },
+    { real: "Sổ ghi ai làm thùng nào", tech: "Lineage" },
+  ]}
+>
+  Kế toán trưởng viết kế hoạch trước, rồi phát **phiếu việc**, mỗi phiếu cho một thùng. Mỗi người cầm được vài phiếu cùng lúc, làm xong phiếu nào thì nộp kết quả phiếu đó. Trên phiếu ghi đủ việc phải làm, nên ai cầm cũng ra cùng kết quả. Sau đó mọi người chia kết quả vào hộp theo khu vực, và mỗi khu vực có một người cộng lần cuối.
+</Analogy>
+
+## Năm khó khăn, năm thiết kế
+
+Mỗi phần của Spark trả lời một khó khăn của phòng kế toán đó.
+
+<Compare
+  columns={["Cách giải quyết ngoài đời", "Trong Spark"]}
+  rows={[
+    { label: "Một người đọc không xuể", values: ["Mỗi người một thùng, làm cùng lúc", "Một task cho mỗi partition"] },
+    { label: "Chuyển giấy giữa các bàn tốn công", values: ["Cộng tạm ở bàn mình trước", "Lọc sớm, partial_sum trước shuffle"] },
+    { label: "Mở nhầm thùng không cần", values: ["Viết kế hoạch trước khi mở thùng", "Lazy evaluation và Catalyst"] },
+    { label: "Một người nghỉ giữa chừng", values: ["Đưa lại đúng phiếu của người đó cho người khác", "Chạy lại task theo lineage"] },
+    { label: "Kế hoạch đoán sai khối lượng", values: ["Nhìn chồng giấy thật rồi chia lại", "AQE"] },
+  ]}
+/>
+
+## Mấy ý rút ra
+
+1. **Chia để làm cùng lúc.** Dữ liệu chia thành partition, mỗi partition do một task lo.
+2. **Đưa việc tới chỗ dữ liệu**, không kéo dữ liệu về một chỗ.
+3. **Nghĩ xong mới làm.** Chỉ khi có action Spark mới chạy, và lúc đó nó thấy toàn bộ yêu cầu.
+4. **Tốn nhất là gom lại.** Phần lớn việc tối ưu Spark là tránh hoặc giảm shuffle.
+5. **Chịu lỗi bằng công thức**, không bằng bản sao. Mất kết quả thì tính lại.
+
+<Claim level="background" source="docs/01-overview.md 2.5" />
+
+Từ chương Ví dụ xuyên suốt trở đi, bài toán được thu nhỏ: 12 hóa đơn trong 3 thùng, lấy top 2 thay vì top 10. Nhỏ để thấy được từng dòng, nhưng đi qua đúng những bước trên.
+
+<Quiz
+  question="Vì sao mua một máy mạnh gấp đôi không giải quyết được bài toán?"
+  options={["Vì Spark chỉ chạy trên nhiều máy", "Vì chỉ dời giới hạn: vẫn một chỗ đọc và một chỗ chứa", "Vì máy mạnh không đọc được Parquet"]}
+  answer={1}
+  explanation="Hàng chục năm chia đôi vẫn là hàng chục năm, và dữ liệu vẫn phải nằm vừa một chỗ. Chia việc cho nhiều máy mở rộng được cả hai chiều."
+/>

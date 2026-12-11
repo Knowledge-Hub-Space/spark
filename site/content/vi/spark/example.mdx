@@ -1,0 +1,81 @@
+---
+title: "Cả ví dụ, kể bằng phòng kế toán"
+description: "Cùng 12 hóa đơn, cùng các bước, nhưng mỗi thành phần là một người hoặc một chiếc hộp."
+section: spark
+order: 5
+topic: spark
+part: example
+prerequisites: [spark/query]
+related: [spark/data-flow, spark/system-flow]
+---
+
+Cùng câu hỏi vừa viết bằng SQL, nhưng giờ do người làm. Chưa cần biết gì về Spark. Tên kỹ thuật nằm ở dòng nhỏ dưới mỗi ô, hai chương sau sẽ giải thích từng cái. Bấm **Kỹ thuật** để đổi qua lại ngay tại bước đang xem.
+
+<StepPlayer id="supermart-job" view="everyday" />
+
+## Khi phòng kế toán có 3 tỷ hóa đơn
+
+Giờ là 1.000 cửa hàng và 3 tỷ hóa đơn mỗi năm. Các bước không đổi, nhưng thêm những chuyện chỉ xảy ra khi đông người: xin người làm, có người ốm, có khu vực lớn gấp nhiều lần khu khác.
+
+<StepPlayer id="accounting-office" />
+
+## Cái gì đổi khi lớn lên
+
+<Compare
+  columns={["12 hóa đơn (đo trong lab)", "3 tỷ hóa đơn (ước lượng)"]}
+  rows={[
+    { label: "Số phiếu đọc thùng, tức task của Stage 1", values: ["3", "khoảng 2.400"], note: "300 GB chia 128 MB" },
+    { label: "Dòng phải chuyển bàn", values: ["10", "tối đa 12 triệu"], note: "2.400 task nhân 5.000 khóa" },
+    { label: "Số hộp dán nhãn", values: ["4", "200 (mặc định)"], note: "AQE thường gộp bớt" },
+    { label: "Tổng số việc ba stage", values: ["11", "khoảng 2.800"] },
+    { label: "Chỗ nghẽn", values: ["không có", "mở thùng; người xếp hạng của khu quá lớn"] },
+  ]}
+/>
+
+<Claim level="illustration" source="docs/03-core-flow.md 1.11">Cột 3 tỷ là phép tính từ 300 GB Parquet, 128 MB mỗi partition, 5 khu vực và 1.000 sản phẩm, không phải số đo.</Claim>
+
+Con số đáng nhớ nhất: **3 tỷ dòng đọc vào, nhưng nhiều nhất 12 triệu dòng phải chuyển bàn.** Số dòng chuyển đi phụ thuộc số người và số loại món, không phụ thuộc số hóa đơn. Đó là công của bước cộng tạm.
+
+## Bảng dịch sang Spark
+
+<Analogy
+  icon="calculator"
+  title="Văn phòng kế toán là một cụm Spark"
+  labels={{ real: "Đời thường", tech: "Spark" }}
+  mapping={[
+    { real: "Văn phòng kế toán", tech: "Cluster" },
+    { real: "Kế toán trưởng", tech: "Driver" },
+    { real: "Nhân viên", tech: "Executor (chạy nhiều task cùng lúc)" },
+    { real: "Phiếu việc: xong thì nộp, ai cầm cũng ra cùng kết quả", tech: "Task" },
+    { real: "Người cấp phòng, cấp bàn", tech: "Cluster manager (Kubernetes, YARN, Standalone)" },
+    { real: "Thùng hóa đơn", tech: "Partition" },
+    { real: "Kế hoạch tối ưu trên giấy", tech: "Catalyst optimizer" },
+    { real: "Chỉ lấy hóa đơn quý này, chỉ lấy 3 cột", tech: "Partition pruning, column pruning, predicate pushdown" },
+    { real: "Tờ A4 danh mục khu vực phát cho mọi người", tech: "Broadcast join" },
+    { real: "Cộng tạm tại bàn mình", tech: "Partial aggregation" },
+    { real: "Chia vào hộp dán nhãn, cất vào tủ ở bàn mình, bàn khác tới lấy", tech: "Shuffle (ghi đĩa của executor, rồi đọc qua mạng)" },
+    { real: "Sổ ghi ai làm xấp nào", tech: "Lineage, DAG" },
+    { real: "Chia nhỏ khu Bắc, gộp hộp nhỏ", tech: "AQE" },
+    { real: "Báo cáo hoàn tất", tech: "Action (collect, write, show)" },
+  ]}
+/>
+
+## Chuyện bất ngờ trong văn phòng
+
+| Chuyện xảy ra | Văn phòng làm gì | Trong Spark | Đọc thêm |
+|---|---|---|---|
+| Một người ốm giữa chừng | Mở sổ xem người đó cầm phiếu nào, đưa đúng các phiếu đó cho người khác | Lineage | [Chịu lỗi](/vi/flow/failure) |
+| Ba hộp chỉ có vài tờ | Gộp cả ba vào một phiếu | AQE gộp partition | [AQE](/vi/flow/aqe) |
+| Khu Bắc lớn gấp 50 lần | Mỗi bàn chỉ nộp các món đứng đầu của mình | WindowGroupLimit | [3.x giải quyết gì](/vi/changes/problems-3x) |
+| Một người chậm bất thường | Giao bản sao cho người khác, lấy bản xong trước | Speculative execution | [Kiến trúc chi tiết](/vi/ref/architecture) |
+
+<Quiz
+  question="Bước nào trong văn phòng tốn công nhất, và vì sao?"
+  options={[
+    "Lập kế hoạch, vì phải đọc toàn bộ câu hỏi",
+    "Gom theo khu vực, vì dữ liệu phải đi qua đĩa và mạng",
+    "Cộng tạm, vì mỗi người phải đọc hết thùng của mình",
+  ]}
+  answer={1}
+  explanation="Gom theo khu vực là shuffle. Mỗi executor ghi kết quả tạm ra đĩa, rồi executor khác đọc qua mạng. Phần lớn việc tối ưu Spark là tránh hoặc giảm shuffle."
+/>

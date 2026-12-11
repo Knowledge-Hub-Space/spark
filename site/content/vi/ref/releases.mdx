@@ -1,0 +1,76 @@
+---
+title: "Lịch phát hành và hỗ trợ"
+description: "Bản nào mới nhất, được vá tới khi nào, và nên chọn bản nào. Theo thông tin đọc ngày 02/12/2026."
+section: ref
+order: 4
+related: [ref/migration, ref/compare]
+---
+
+## Bản mới nhất của từng dòng
+
+| Dòng | Bản đầu | Bản vá mới nhất |
+|---|---|---|
+| 3.5 | 13/09/2023 | 3.5.10, 22/11/2026 |
+| 4.0 | 23/05/2025 | 4.0.5, 27/10/2026 |
+| 4.1 | 16/12/2025 | 4.1.4, 27/10/2026 |
+| 4.2 | 14/07/2026 | 4.2.1, 27/10/2026 |
+| 4.3 | 30/10/2026 | 4.3.0 |
+
+<Claim level="release-notes" source="docs/05-versions/releases.md" href="https://spark.apache.org/news/">Theo trang tin của Apache Spark, đọc ngày 02/12/2026.</Claim>
+
+Nhịp ra bản đang nhanh dần: 4.0 tới 4.1 và 4.1 tới 4.2 mỗi lần khoảng 7 tháng, 4.2 tới 4.3 khoảng 3,5 tháng. Từ 4.3 là nhịp quý.
+
+<Expandable title="Ngày của mọi bản vá" tag="3.5 đến 4.2">
+  | Dòng | Bản và ngày |
+  |---|---|
+  | 3.5 | 3.5.1 23/02/2024, 3.5.2 10/08/2024, 3.5.3 24/09/2024, 3.5.4 20/12/2024, 3.5.5 27/02/2025, 3.5.6 29/05/2025, 3.5.7 24/09/2025, 3.5.8 15/01/2026, 3.5.9 16/07/2026, 3.5.10 22/11/2026 |
+  | 4.0 | 4.0.1 06/09/2025, 4.0.2 05/02/2026, 4.0.3 11/06/2026, 4.0.4 15/07/2026, 4.0.5 27/10/2026 |
+  | 4.1 | 4.1.1 09/01/2026, 4.1.2 21/05/2026, 4.1.3 15/07/2026, 4.1.4 27/10/2026 |
+  | 4.2 | 4.2.1 27/10/2026 |
+</Expandable>
+
+## Được hỗ trợ tới khi nào
+
+| Dòng | Hỗ trợ |
+|---|---|
+| **3.5** | Chỉ vá bảo mật, tới tháng 11/2027 |
+| 4.2 | Cửa sổ 18 tháng, trang chính sách không ghi ngày kết thúc |
+| 4.0, 4.1, 4.3 | Trang chính sách không nêu ngày kết thúc |
+| 4.5 (dự kiến 02/2027) | Bản hỗ trợ dài hạn của 4.x, cũng là bản 4.x cuối theo kế hoạch |
+
+Quy tắc chung: bản feature được hỗ trợ **6 tháng**, bản dài hạn (LTS) **18 tháng**. Theo đó 4.3 có 6 tháng, nhưng đây là suy luận, trang chính sách không viết riêng cho 4.3. <Claim level="release-notes" source="docs/05-versions/releases.md" href="https://spark.apache.org/versioning-policy.html" />
+
+<Expandable title="Cách đọc số phiên bản" tag="4.2.1">
+  `MAJOR.FEATURE.MAINTENANCE`. Major mỗi 12 tháng, có thể làm hỏng code cũ. Feature mỗi quý. Maintenance chỉ vá lỗi.
+</Expandable>
+
+## Chọn bản nào
+
+| Tình huống | Gợi ý |
+|---|---|
+| Đang chạy 3.5 | Lên 3.5.10, lập kế hoạch trước tháng 11/2027 |
+| Cần ổn định, chưa cần thứ mới nhất | 4.0.5, 4.1.4 hoặc 4.2.1 |
+| Cần ASOF JOIN, Real-time Mode có state | 4.3.0, chấp nhận nhịp quý |
+| Muốn ở yên lâu dài trên 4.x | Chờ 4.5 |
+
+<Claim level="background" source="docs/05-versions/releases.md">Gợi ý của tài liệu này, không phải khuyến nghị chính thức của Apache.</Claim>
+
+<Callout variant="warning" title="Đừng dừng ở 4.0.0">
+  Bản 4.0.1 liệt kê khoảng 109 mục sửa, nhiều mục rơi đúng vào tính năng mới của 4.0: collation, SQL UDF, scripting, VARIANT. Dùng 4.0 thì lấy bản vá mới nhất.
+</Callout>
+
+<Claim level="release-notes" source="docs/05-versions/releases.md" />
+
+<Expandable title="4.0.1 sửa những gì?" tag="chi tiết">
+  | Nhóm | Ví dụ |
+  |---|---|
+  | Kết quả sai | Hỏng dữ liệu khi UDAF trả `Option[Product]` (SPARK-52023), CUBE đi cùng HAVING (SPARK-53094) |
+  | Collation | Cách tính hash của chuỗi có collation (SPARK-52828) |
+  | SQL UDF, scripting | Phát hiện hàm gọi vòng (SPARK-52146), NULL trong điều kiện rẽ nhánh (SPARK-52345) |
+  | VARIANT | `from_json` và `to_json` (SPARK-52153) |
+  | Streaming | Đọc changelog v1 (SPARK-52553), đóng iterator RocksDB (SPARK-52989) |
+
+  Trang của 4.1.4 và 4.2.1 chỉ ghi "security and correctness fixes", không liệt kê từng mục.
+</Expandable>
+
+Lab của repo chạy trên 4.0.0 để so được với tài liệu đã viết, không phải vì nên dùng bản đó.

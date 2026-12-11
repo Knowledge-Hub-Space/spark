@@ -1,10 +1,19 @@
 # Labs
 
+Có hai loại, đều chỉ cần Docker:
+
+| | Bạn làm gì | Lệnh (từ thư mục gốc của repo) |
+|---|---|---|
+| [Bài tập](exercises/README.md) | Điền chỗ `TODO`, kết quả được so với đáp án | `make exercise EX=1` |
+| Lab (trang này) | Chạy chương trình viết sẵn, đọc plan, stage, file thật | `make lab LAB=05_supermart_flow/lab.py` |
+
+Mới học thì đọc sổ (`make web`), làm bài tập, rồi dùng lab để xem sâu hơn.
+
 Mỗi lab là một file PySpark, phần lớn chạy được trên cả 3.5 và 4.x để so sánh hành vi (lab 03, 06 và 07 dành cho 4.x, ghi rõ ở bảng dưới). Số liệu trong [docs/03-core-flow.md](../docs/03-core-flow.md) đều lấy từ các lab này; mục "Tự tái hiện" ở cuối tài liệu đó liệt kê lệnh chạy từng thí nghiệm.
 
 ## Chạy
 
-Yêu cầu: Docker. Dùng image chính thức `apache/spark`.
+Yêu cầu: Docker. Dùng image chính thức `apache/spark`. Các lệnh `./run.sh` dưới đây chạy trong thư mục `labs/`; từ thư mục gốc, dùng `make lab LAB=<file> TARGET=spark4|spark35 ARGS=<tham số>`.
 
 ```bash
 ./run.sh 01_core_flow/lab.py spark4     # mặc định image apache/spark:4.0.0-python3
@@ -59,7 +68,7 @@ Nếu thiếu `pandas` hoặc `pyarrow`, Arrow UDF **âm thầm quay về** các
 
 ## Cách đọc kết quả
 
-Mỗi lab in các đoạn `=== tiêu đề ===` kèm "Quan sát" giải thích cần nhìn gì. Hãy chạy cả hai version và `diff` output:
+Mỗi lab in các đoạn `=== tiêu đề ===`; nhiều lab có thêm dòng "Quan sát" giải thích cần nhìn gì. Hãy chạy cả hai version và `diff` output:
 
 ```bash
 ./run.sh 02_ansi_behavior/lab.py spark35 > /tmp/a35.txt

@@ -1,0 +1,85 @@
+---
+title: "Spark Connect: client ra ở riêng"
+description: "Client chỉ gửi kế hoạch qua mạng, driver làm phần còn lại. Kèm số đo trên 4.1.4."
+section: changes
+order: 3
+prerequisites: [spark/system-flow]
+related: [ref/architecture, ref/migration]
+---
+
+Ở chế độ quen thuộc, chương trình của bạn và driver ở cùng một máy. Spark Connect tách hai bên ra và cho nói chuyện qua mạng.
+
+<Diagram id="spark-connect" />
+
+## Trước và sau
+
+<Compare
+  columns={["Classic (quen thuộc ở 3.x)", "Connect"]}
+  highlight={1}
+  rows={[
+    { label: "Client và driver", values: ["Cùng máy. Scala: cùng JVM. Python: nối bằng py4j", "Tách nhau, nối bằng gRPC"] },
+    { label: "Client cần cài", values: ["Cả bộ Spark và JVM, cùng phiên bản với cụm", "Gói nhẹ, không cần JVM"] },
+    { label: "Client hết bộ nhớ", values: ["Kéo theo driver và mọi truy vấn đang chạy", "Driver không sao"] },
+    { label: "Công cụ báo cáo", values: ["Đi đường riêng qua Thrift Server", "JDBC trên cùng cổng Connect (4.1)"] },
+    { label: "Dịch vụ web", values: ["Tự dựng lớp bọc", "REST endpoints (4.3)"] },
+  ]}
+/>
+
+<Claim level="release-notes" source="docs/03-core-flow.md N1" />
+
+Ngoài đời: trước đây muốn hỏi kế toán trưởng thì phải ngồi chung phòng, dùng chung bàn. Giờ gọi điện: đọc câu hỏi, chờ nhận bảng kết quả. Người gọi làm đổ cà phê thì bàn bên kia không ướt.
+
+## Ai làm bước nào
+
+<Steps>
+  <Step title="Client dựng plan chưa phân giải">Chỉ là cây toán tử: đọc, lọc, join, cộng. Chưa biết cột có tồn tại không, kiểu gì.</Step>
+  <Step title="Gửi qua gRPC">Plan được đóng gói dạng protobuf.</Step>
+  <Step title="Driver làm từ Analyze trở đi">Kiểm tên cột, tối ưu, cắt stage, chạy task. Giống hệt khi không có Connect.</Step>
+  <Step title="Kết quả về dạng Arrow">Theo lô, theo cột.</Step>
+</Steps>
+
+## Đo trên 4.1.4
+
+Cùng câu hỏi top 2 của SuperMart, gọi từ `pyspark.sql.connect`:
+
+| Quan sát | Kết quả |
+|---|---|
+| Client có tiến trình JVM con không | Không |
+| Plan gửi đi | 721 byte |
+| Dữ liệu trả về | Arrow, đổi sang pandas |
+| `explain()` do ai tính | Server. Plan giống khi chạy Classic: 2 Exchange, BroadcastHashJoin |
+
+<Claim level="measured" source="docs/03-core-flow.md N1, labs/07_spark4_on_supermart/run_connect.sh" />
+
+721 byte cho cả câu hỏi. Dữ liệu không đi qua client cho tới khi bạn lấy kết quả về.
+
+## Từng bản thêm gì
+
+| Bản | Thêm |
+|---|---|
+| 3.4 | Client Python, dạng preview |
+| 3.5 | Ổn định cho Scala, thêm Go, streaming và một phần ML |
+| 4.0 | `pyspark-client` khoảng 1,5 MB, client Swift, ML trên Connect, API gần đầy đủ |
+| 4.1 | JDBC driver, `CloneSession` |
+| 4.3 | REST endpoints |
+
+<Claim level="release-notes" source="docs/02-architecture.md mục 2, docs/05-versions/spark-4x.md" />
+
+<Callout variant="note" title="Ở 3.4 và 3.5 phạm vi còn hẹp">
+  Connect bản đầu chưa có đủ API, nên code PySpark cũ có thể chưa chạy nguyên si. 4.0 mới gần đầy đủ. Vì vậy muốn chuyển hẳn sang Connect thì nên tính từ 4.x.
+</Callout>
+
+## Bật lên
+
+Trong 4.x có hai cách: dùng bản phân phối bật Connect sẵn, hoặc đặt `spark.api.mode=connect`. <Claim level="release-notes" source="docs/02-architecture.md mục 2" />
+
+<Callout variant="tip" title="Lợi ích lâu dài nằm ở nâng cấp">
+  Client chỉ gửi plan chưa kiểm tra, nên khi cụm lên bản mới, máy của người dùng thường không phải cài lại, trong phạm vi tương thích của giao thức.
+</Callout>
+
+<Quiz
+  question="Bạn gõ sai tên cột khi dùng Connect. Lỗi được phát hiện ở đâu?"
+  options={["Ngay trên máy bạn, trước khi gửi", "Ở driver, lúc Analyze", "Ở executor, lúc chạy task"]}
+  answer={1}
+  explanation="Client gửi plan chưa phân giải nên nó không biết cột nào có thật. Driver tra Catalog ở bước Analyze rồi mới báo lỗi."
+/>

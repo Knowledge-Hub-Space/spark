@@ -1,0 +1,97 @@
+---
+title: "Khi có máy hỏng"
+description: "Mất executor giữa chừng thì chạy lại những gì. Và vì sao chạy lại một phần đôi khi cho kết quả sai."
+section: flow
+order: 5
+prerequisites: [flow/shuffle]
+related: [streaming/state, ref/evidence]
+---
+
+## Chạy lại đúng phần bị mất
+
+Spark không lưu bản sao của kết quả trung gian. Nó nhớ **công thức**: partition này được tính từ partition nào, qua những bước gì. Công thức đó gọi là lineage.
+
+Giả sử E1 chết sau khi Stage 1 xong. Hai file `shuffle_0_7_0` và `shuffle_0_9_0` nằm trên đĩa của nó mất theo.
+
+<Steps>
+  <Step title="Reduce task không đọc được">Một task của Stage 2 tới lấy đoạn của mình và báo `FetchFailed`.</Step>
+  <Step title="Driver đánh dấu file đã mất">Nó biết hai file đó do Task 1.0 và Task 1.2 tạo ra.</Step>
+  <Step title="Chạy lại đúng hai task đó">Đọc lại part-0 và part-2, lọc, join, cộng tạm, ghi lại file. Task 1.1 ở E0 không phải làm lại.</Step>
+  <Step title="Stage 2 đi tiếp">Các file còn sống được dùng nguyên.</Step>
+</Steps>
+
+<Claim level="background" source="docs/03-core-flow.md 1.9, V6">Cơ chế chung của Spark. Lab không ép được executor chết giữa hai stage nên chưa đo.</Claim>
+
+## Bớt phải chạy lại
+
+| Tính năng | Từ | Giúp gì | Không giúp khi |
+|---|---|---|---|
+| Node decommissioning | 3.1 | Máy được báo trước sẽ chuyển file shuffle và cache sang máy khác rồi mới đi | Máy chết đột ngột |
+| Push-based shuffle | 3.2 | Giữ thêm một bản đã gộp ở máy khác | |
+| External shuffle service | | File shuffle không gắn với vòng đời executor | Cả máy mất |
+
+<Claim level="release-notes" source="docs/03-core-flow.md V5, V6">Dòng cuối là kiến thức nền, theo docs/02-architecture.md.</Claim>
+
+## Chạy lại có luôn đúng không
+
+Đúng, **nếu task tất định**: cùng đầu vào thì lần nào cũng ra cùng đầu ra. Mọi task của SuperMart đều vậy. Nhưng có những phép tính mỗi lần một khác:
+
+| Chạy lại ra y hệt | Chạy lại có thể khác |
+|---|---|
+| Lọc theo ngày, join, sum, sort theo khóa | `rand()`, `uuid()` |
+| Cộng tạm theo `(region, product_id)` | `now()`, `current_timestamp()` |
+| | Đọc nguồn đang thay đổi, `repartition(n)` chia theo thứ tự đến |
+
+### Một kịch bản sai mà không báo lỗi
+
+Giả sử mỗi hóa đơn được **gán ngẫu nhiên** vào một trong 4 nhóm rồi shuffle theo nhóm.
+
+<Steps>
+  <Step title="Lần đầu">Task 1.2 gán đơn 5 vào nhóm 1, đơn 6 vào nhóm 3, rồi ghi file.</Step>
+  <Step title="Nhóm 1 đọc xong">Đơn 5 đã được tính.</Step>
+  <Step title="File mất">Executor giữ file chết. Nhóm 3 chưa kịp đọc nên Task 1.2 phải chạy lại.</Step>
+  <Step title="Lần hai, xúc xắc ra khác">Đơn 5 vào nhóm 3, đơn 6 vào nhóm 0.</Step>
+  <Step title="Kết quả sai">Nhóm 3 tính đơn 5 **lần thứ hai**. Nhóm 0 đã đọc xong từ trước nên đơn 6 **bị bỏ sót**. Không có lỗi nào hiện ra.</Step>
+</Steps>
+
+<Claim level="illustration" source="docs/03-core-flow.md N7">Kịch bản để hiểu vấn đề, không phải số đo.</Claim>
+
+## Hai việc dễ nhầm làm một
+
+<Compare
+  columns={["Block có bị hỏng không?", "Chạy lại có ra khác không?"]}
+  rows={[
+    { label: "Tình huống", values: ["Byte đọc lên không còn nguyên vẹn", "Byte nguyên vẹn, nhưng là một phiên bản khác"] },
+    { label: "3.x", values: ["Checksum cho block shuffle (3.2)", "Đoán theo loại toán tử trong stage"] },
+    { label: "4.x", values: ["Thêm thuật toán CRC32C (4.0)", "Chạy lại cả stage dựa trên checksum (4.1), mở rộng tới cả truy vấn (4.2)"] },
+  ]}
+/>
+
+<Claim level="release-notes" source="docs/03-core-flow.md N7" />
+
+Trong kịch bản trên, checksum của 3.2 không giúp được: file mới không hỏng, nó chỉ khác.
+
+<Expandable title="Điều chưa chắc chắn ở bảng này" tag="mức tin cậy">
+  Release notes chỉ nêu tên tính năng "Checksum-based shuffle stage full retry to avoid incorrect results" (SPARK-51756). Cách hiểu rằng Spark so checksum của lần chạy lại với lần đầu là **suy ra từ tên**. Việc 3.x đoán theo loại toán tử là kiến thức nền. Cả hai chưa được kiểm chứng trong repo.
+</Expandable>
+
+## Các mốc về độ an toàn của shuffle
+
+| Bản | Thay đổi | JIRA |
+|---|---|---|
+| 3.2 | Checksum cho block shuffle | SPARK-35275 |
+| 4.0 | Hỗ trợ CRC32C | SPARK-49459 |
+| 4.0 | Chọn thời điểm dọn file shuffle (`ShuffleCleanupMode`) | SPARK-47764 |
+| 4.1 | Chạy lại cả stage dựa trên checksum | SPARK-51756 |
+| 4.1 | Dừng sớm khi không lấy được shuffle | SPARK-52395 |
+| 4.2 | Chạy lại ở mức cả truy vấn khi đầu ra không tất định | SPARK-55064 |
+| 4.2 | Quay lui và chạy lại các stage map phía sau khi checksum lệch | SPARK-54556 |
+
+<Claim level="release-notes" source="docs/03-core-flow.md N7" />
+
+<Quiz
+  question="Một file shuffle bị mất. Truy vấn dùng `groupBy` và `sum` bình thường. Chạy lại riêng map task đó có an toàn không?"
+  options={["Không, luôn phải chạy lại cả truy vấn", "Có, vì cùng đầu vào luôn ra cùng đầu ra", "Chỉ an toàn từ Spark 4.1"]}
+  answer={1}
+  explanation="Lọc, join và sum là tất định, nên bản chạy lại giống hệt bản đã mất. Vấn đề chỉ xuất hiện khi trong stage có thứ như rand() hoặc đọc nguồn đang thay đổi."
+/>

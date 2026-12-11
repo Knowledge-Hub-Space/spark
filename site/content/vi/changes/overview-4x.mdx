@@ -1,0 +1,59 @@
+---
+title: "4.x khác 3.x ở đâu"
+description: "Khung chạy giữ nguyên. Mỗi tính năng 4.x là mới, cải thiện hay chỉ đổi mặc định, và nằm ở bước nào."
+section: changes
+order: 2
+prerequisites: [changes/problems-3x]
+related: [spark/versions, ref/migration, ref/compare]
+---
+
+Cùng truy vấn SuperMart, 3.5.5 và 4.0.0 ra **cùng plan**. Parse, Analyze, Optimize, stage, task, shuffle, AQE: hiểu một lần dùng cho cả hai. <Claim level="measured" source="docs/03-core-flow.md 3.0">So sau khi chuẩn hóa mã cột.</Claim>
+
+Vậy 4.x thêm gì? Mỗi tính năng thuộc một trong ba loại, và loại quyết định bạn phải làm gì khi nâng cấp.
+
+<Compare
+  columns={["Mới", "Cải thiện", "Đổi mặc định"]}
+  rows={[
+    { label: "Nghĩa là", values: ["3.x không có gì tương đương", "3.x đã có cách làm, 4.x làm tốt hơn", "Tính năng cũ, nhưng công tắc đảo chiều"] },
+    { label: "Ví dụ", values: ["VARIANT, Pipelines, ASOF JOIN", "Connect, bloom filter, shuffle retry", "ANSI, Scala 2.13, Java 17"] },
+    { label: "Khi nâng cấp", values: ["Không đụng tới thì không sao", "Thường được lợi mà không phải làm gì", "Chỗ dễ gãy nhất, phải kiểm tra trước"] },
+  ]}
+/>
+
+## Nằm ở bước nào
+
+<Diagram id="spark-pipeline" />
+
+| Bước trong flow | 4.x thêm | Bản | Loại | Đọc ở |
+|---|---|---|---|---|
+| Client tới driver | Connect không cần JVM, JDBC, REST | 4.0, 4.1, 4.3 | Cải thiện | [Connect](/vi/changes/connect) |
+| Viết truy vấn | Pipe, QUALIFY, SQL UDF, scripting, recursive CTE | 4.0 đến 4.2 | Mới | [SQL](/vi/changes/sql) |
+| | ASOF JOIN, JSON_TABLE | 4.3 | Mới | [SQL](/vi/changes/sql) |
+| Analyze | ANSI bật sẵn | 4.0 | Đổi mặc định | [Kiểu dữ liệu](/vi/changes/data-types) |
+| | Collation | 4.0 | Mới | [Kiểu dữ liệu](/vi/changes/data-types) |
+| Đọc dữ liệu | Python Data Source, VARIANT | 4.0 | Mới | [Kiểu dữ liệu](/vi/changes/data-types) |
+| | Change Data Capture | 4.2, 4.3 | Mới | [Python và dữ liệu mở rộng](/vi/changes/data-python) |
+| Tính trong Stage 1 | Python UDF dùng Arrow mặc định | 4.2 | Cải thiện | [Python và dữ liệu mở rộng](/vi/changes/data-python) |
+| | Dữ liệu không gian | 4.2 | Mới | [Python và dữ liệu mở rộng](/vi/changes/data-python) |
+| Trước shuffle | BloomFilter V2 | 4.1 | Cải thiện | [Bớt việc trước khi shuffle](/vi/changes/engine) |
+| Bỏ hẳn shuffle | Chạy một task cho dữ liệu nhỏ | 4.3 | Mới, phải tự bật | [Bớt việc trước khi shuffle](/vi/changes/engine) |
+| Shuffle, chịu lỗi | Chạy lại cả stage, cả truy vấn | 4.1, 4.2 | Cải thiện | [Khi có máy hỏng](/vi/flow/failure) |
+| Trên nhiều truy vấn | Declarative Pipelines | 4.1 | Mới | [Pipelines](/vi/changes/pipelines) |
+| Streaming | `transformWithState`, State Data Source | 4.0 | Cải thiện, Mới | [State](/vi/streaming/state) |
+| | Real-time Mode | 4.1, 4.3 | Mới | [Độ trễ](/vi/streaming/latency) |
+| Nền tảng | Scala 2.13, Java 17, bỏ Mesos | 4.0 | Đổi mặc định | [Nâng cấp](/vi/ref/migration) |
+
+<Claim level="release-notes" source="docs/03-core-flow.md 3.3">Từng trang ghi rõ phần nào đã chạy trong lab.</Claim>
+
+## Đọc bảng này thế nào
+
+- **Phần lớn cái mới nằm ở hai đầu**: cú pháp, kiểu dữ liệu, nguồn ở đầu vào; streaming và cách lấy kết quả ở đầu ra.
+- **Phần động cơ ở giữa chủ yếu được cải thiện**, không thay mới. Ngay cả tối ưu "một task" của 4.3 cũng không đổi plan của truy vấn SuperMart.
+- **Đổi mặc định ít nhưng đau nhất.** ANSI đứng đầu.
+
+<Quiz
+  question="Báo cáo của bạn chạy tốt trên 3.5, không dùng tính năng mới nào. Lên 4.0, loại thay đổi nào dễ làm nó lỗi nhất?"
+  options={["Mới", "Cải thiện", "Đổi mặc định"]}
+  answer={2}
+  explanation="Tính năng mới không ảnh hưởng nếu bạn không dùng. Đổi mặc định thì tác động lên code cũ ngay, ví dụ phép cast sai từng ra NULL nay báo lỗi."
+/>

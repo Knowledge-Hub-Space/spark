@@ -1,0 +1,107 @@
+---
+title: "Cuốn sổ cộng dồn"
+description: "State nằm ở đâu, tự viết logic có state thế nào, xem bên trong ra sao, và 4.x đổi gì."
+section: streaming
+order: 2
+prerequisites: [streaming/loop]
+related: [streaming/latency, flow/failure]
+---
+
+## Mỗi task giữ một phần sổ
+
+Sau shuffle, task `k` luôn lo phần sổ `k`: mở bản của đợt trước, cộng dòng mới, ghi bản mới. Vì sổ được chia cố định, stage này không đổi số partition tùy ý như khi chạy một lần.
+
+Hệ quả thực tế: `spark.sql.shuffle.partitions` lúc chạy lần đầu quyết định sổ chia mấy phần. Đổi nó sau khi đã có checkpoint không chia lại sổ. <Claim level="background" source="docs/03-core-flow.md N9.5" />
+
+## Phép cộng có sẵn và logic tự viết
+
+`sum`, `count` thì Spark tự lo state. Còn logic kiểu "cửa hàng im lặng 30 phút thì báo" phải tự viết. Đây là chỗ 3.x và 4.x khác nhau nhiều.
+
+<Compare
+  columns={["3.x: flatMapGroupsWithState", "4.0: transformWithState"]}
+  highlight={1}
+  rows={[
+    { label: "State cho mỗi khóa", values: ["Một đối tượng", "Nhiều biến có tên và có kiểu"] },
+    { label: "Hẹn giờ", values: ["Một timeout", "Nhiều timer"] },
+    { label: "Tự quên dữ liệu cũ", values: ["Tự viết", "TTL cho từng biến"] },
+    { label: "Từ Python", values: ["applyInPandasWithState (3.4)", "transformWithStateInPandas"] },
+  ]}
+/>
+
+<Claim level="release-notes" source="docs/03-core-flow.md N9.4">Biến state có kiểu đã chạy trên 4.0.0. Timer và TTL chưa chạy trong repo.</Claim>
+
+Ngoài đời: ở 3.x mỗi khu vực có một ô duy nhất trong sổ, muốn ghi gì cũng nhét vào đó. Ở 4.0 mỗi khu vực có nhiều ngăn dán nhãn, mỗi ngăn tự đặt giờ nhắc và hạn bỏ.
+
+<CodeBlock lang="python" title="transformWithStateInPandas, Spark 4.0.0" code={`class RunningRevenue(StatefulProcessor):
+    def init(self, handle):
+        self.st = handle.getValueState("rev", "revenue DOUBLE, n LONG")
+
+    def handleInputRows(self, key, rows, timers):
+        revenue, n = self.st.get() if self.st.exists() else (0.0, 0)
+        for pdf in rows:
+            revenue += pdf["amount"].sum()
+            n += len(pdf)
+        self.st.update((revenue, n))
+        yield pd.DataFrame({"region": [key[0]], "revenue": [revenue], "orders": [n]})
+
+out = stream.groupBy("region").transformWithStateInPandas(
+    RunningRevenue(), ..., outputMode="Update", timeMode="None")`} />
+
+Chạy trên ba đợt SuperMart, kết quả khớp với `groupBy`, kèm số đơn:
+
+| Đợt | Bac | Nam |
+|---|---|---|
+| 1 | 15 (2 đơn) | 7 (1 đơn) |
+| 2 | 30 (3 đơn) | 30 (3 đơn) |
+| 3 | 44 (5 đơn) | 43 (5 đơn) |
+
+<Claim level="measured" source="docs/03-core-flow.md N9.6, labs/07_spark4_on_supermart/b_streaming_tws.py" />
+
+<Callout variant="pitfall" title="Thiếu gói thì worker báo crashed">
+  `transformWithStateInPandas` cần `pandas`, `pyarrow`, `grpcio` và `protobuf`. Image chính thức không có sẵn. Thiếu `grpcio` thì worker chỉ báo "crashed", không nói vì sao.
+</Callout>
+
+## Nhìn vào trong sổ
+
+Giám đốc hỏi: Bac đang là 44, số đó đúng không? Từ 4.0 có thể đọc thẳng checkpoint như một bảng.
+
+<CodeBlock lang="text" title="State Data Source, Spark 4.0.0" code={`spark.read.format("statestore").option("path", checkpoint).load()
+
++-----+------+------------+
+|key  |value |partition_id|
++-----+------+------------+
+|{Bac}|{44.0}|0           |
+|{Nam}|{43.0}|0           |`} />
+
+Cùng lệnh trên 3.5.5 báo `DATA_SOURCE_NOT_FOUND`. Với biến tự đặt tên, thêm `.option("stateVarName", "rev")` để thấy `{44.0, 5}` và `{43.0, 5}`. <Claim level="measured" source="docs/03-core-flow.md N9.6" />
+
+## Sổ hỏng thì sao
+
+State là thứ khó dựng lại nhất: nếu hóa đơn cũ đã bỏ đi thì không tính lại được con số 44.
+
+| Bản | Lớp bảo vệ |
+|---|---|
+| 3.2 | State store RocksDB, sổ lớn không phải nằm trọn trong bộ nhớ |
+| 3.5 | Changelog checkpoint, mỗi đợt chỉ ghi phần thay đổi |
+| 4.0 | Virtual column families trong RocksDB |
+| 4.1, 4.2 | Tự dựng lại snapshot hỏng từ changelog; mã kiểm tra cho từng dòng |
+
+<Claim level="release-notes" source="docs/03-core-flow.md N9.7, docs/05-versions/spark-4x.md">Hai mục cuối có trong release notes của cả 4.1 và 4.2. Chưa chạy trong repo.</Claim>
+
+## Những thay đổi nhỏ khác của 4.x
+
+| Thay đổi | Bản | Giúp gì |
+|---|---|---|
+| Đặt tên cho nguồn và đích | 4.2 | Thêm hoặc đổi thứ tự nguồn mà không làm hỏng checkpoint |
+| AQE cho streaming không có state | 4.1 | Phần đọc, lọc, join trước shuffle được gộp như khi chạy một lần |
+| `transformWithState` qua Connect | 4.1 | Client nhẹ cũng dùng được |
+| Stream-stream join với state V4 | 4.2 | |
+
+<Claim level="release-notes" source="docs/03-core-flow.md N9.3, N9.8, N9.10" />
+
+<Quiz
+  question="Không có hóa đơn mới trong 30 phút. Thứ gì khiến logic cảnh báo chạy?"
+  options={["Cửa hàng gửi tín hiệu", "Timer của khóa đó đến hạn", "Checkpoint được ghi"]}
+  answer={1}
+  explanation="Không có dữ liệu mới thì không có dòng nào kích hoạt logic. Timer bạn đã đặt cho khóa đó đến hạn mới gọi hàm xử lý."
+/>

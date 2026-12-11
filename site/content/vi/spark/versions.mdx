@@ -1,0 +1,50 @@
+---
+title: "Từng phiên bản, và khi nào chọn công cụ khác"
+description: "Từ 3.0 đến 4.3: mỗi phiên bản sửa vấn đề nào, ở bước nào. Và khi nào nên chọn công cụ khác."
+section: spark
+order: 6
+topic: spark
+part: versions
+prerequisites: [flow/shuffle]
+related: [changes/problems-3x, changes/overview-4x, ref/compare]
+---
+
+Chọn một phiên bản, sơ đồ sáng lên ở những bước nó thay đổi. Mở từng mục để đọc vấn đề cũ và cách giải quyết. Danh sách này chọn những thay đổi chạm tới truy vấn SuperMart, không phải toàn bộ changelog.
+
+<Versions id="spark-versions" />
+
+## Khung không đổi
+
+Truy vấn SuperMart chạy trên 3.5.5 và 4.0.0 ra cùng plan (sau khi chuẩn hóa mã cột), cùng ba file shuffle 186, 186 và 276 byte, cùng 4 dòng đáp án. Hiểu một lần, dùng cho cả hai dòng. <Claim level="measured" source="docs/03-core-flow.md 2.0, 3.0" />
+
+Cái đổi là những gì gắn lên khung:
+
+<Compare
+  columns={["3.x", "4.x"]}
+  rows={[
+    { label: "Trọng tâm", values: ["Làm phần chạy bên trong khôn hơn", "Thêm khả năng ở đầu vào và đầu ra"] },
+    { label: "Tiêu biểu", values: ["AQE, WindowGroupLimit, push-based shuffle", "VARIANT, cú pháp SQL mới, Pipelines, Real-time Mode"] },
+    { label: "Dễ gặp lỗi khi nâng cấp", values: ["AQE bật mặc định từ 3.2", "ANSI bật mặc định, Scala 2.13, Java 17"] },
+    { label: "Đọc kỹ", values: ["9 vấn đề 3.x giải quyết", "4.x khác 3.x ở đâu"] },
+  ]}
+/>
+
+Hai trang đó là [9 vấn đề 3.x giải quyết](/vi/changes/problems-3x) và [4.x khác 3.x ở đâu](/vi/changes/overview-4x).
+
+<Callout variant="warning" title="Trước khi nâng từ 3.x lên 4.0">
+  Những báo cáo từng chạy được nhờ dữ liệu bẩn bị đổi thành NULL sẽ báo lỗi, vì ANSI bật mặc định. Tìm các phép cast trước, sửa dữ liệu nguồn hoặc dùng `try_cast`. Xem [checklist nâng cấp](/vi/ref/migration).
+</Callout>
+
+## Khi nào nên chọn công cụ khác
+
+<Compare
+  columns={["Spark", "Flink, Kafka Streams", "DuckDB, Polars"]}
+  highlight={0}
+  rows={[
+    { label: "Chạy ở đâu", values: ["nhiều máy", "nhiều máy", "một máy"] },
+    { label: "Xử lý luồng", values: ["theo lô nhỏ (mặc định)", "từng bản ghi", "không phải trọng tâm"] },
+    { label: "Chọn khi", values: ["dữ liệu vượt quá một máy, cần SQL, Python, streaming và ML cùng chỗ", "cần phản ứng cỡ mili giây với từng bản ghi", "dữ liệu vừa trong một máy"] },
+  ]}
+/>
+
+<Claim level="background" source="docs/01-overview.md 1.3, docs/03-core-flow.md N9.9">Định hướng chung, không phải kết quả so tốc độ.</Claim>

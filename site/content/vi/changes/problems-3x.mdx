@@ -1,0 +1,120 @@
+---
+title: "9 vấn đề 3.x giải quyết"
+description: "Lần theo truy vấn SuperMart và hỏi ở mỗi bước: chỗ này đang lãng phí hay rủi ro gì, 3.x sửa thế nào?"
+section: changes
+order: 1
+prerequisites: [spark/data-flow]
+related: [flow/aqe, spark/versions, ref/compare]
+---
+
+Khung chạy của Spark đã có trước 3.x. Những gì 3.x thêm vào thuộc ba loại:
+
+| Loại | Ví dụ |
+|---|---|
+| Thêm một **lúc để quyết định lại** | AQE, chen vào giữa các stage |
+| Thêm một **cách làm mới** ở bước có sẵn | Dynamic Partition Pruning, bloom filter, WindowGroupLimit |
+| Đổi **hạ tầng hoặc mặc định** quanh truy vấn | Decommission, ANSI, Spark Connect |
+
+## Vì số liệu chỉ là phỏng đoán
+
+### 1. Số task sau shuffle chốt trước khi chạy
+
+**Vấn đề.** Con số 4 (hay 200 mặc định) không liên quan tới dữ liệu thật. Với 12 hóa đơn, 3 trong 4 task của Stage 3 rỗng. Với dữ liệu lớn, 200 có thể quá ít hoặc quá nhiều.
+
+**3.0 thêm, 3.2 bật mặc định: AQE gộp partition nhỏ.** 12 task còn 6, file shuffle không đổi. <Claim level="measured" source="docs/03-core-flow.md V1">Đo trên 3.5.5: Stage 2 còn một task, đọc 462 B tại chỗ và 186 B qua mạng.</Claim>
+
+### 2. Cách join chọn bằng ước lượng
+
+**Vấn đề.** Không biết kích thước thì Spark chọn SortMergeJoin cho an toàn, kể cả khi bảng chỉ có 4 dòng.
+
+**3.0 thêm hai cách.** Bạn tự ép bằng hint `BROADCAST`, `MERGE`, `SHUFFLE_HASH`, `SHUFFLE_REPLICATE_NL`. Hoặc để AQE đổi sau khi có kích thước thật. <Claim level="measured" source="docs/03-core-flow.md V2">AQE đổi join đã chạy trên 3.5.5. Hint theo release notes.</Claim>
+
+### 3. Một khu vực quá lớn
+
+**Vấn đề.** Xếp hạng theo khu vực đưa mọi dòng của một khu về một task. Khu Bac lớn gấp 50 lần thì cả job chờ task đó.
+
+**3.5 thêm WindowGroupLimit.** Chỉ cần top 2, nên mỗi task phía trước cũng chỉ giữ 2 dòng mỗi khu. Món hạng ba trong phần của mình chắc chắn không lọt top 2 của cả khu. Số dòng chuyển đi bị chặn ở:
+
+<CodeBlock lang="text" showLineNumbers={false} code={`số task của Stage 2  x  số khu vực  x  2`} />
+
+Khu Bac có lớn bao nhiêu thì con số này cũng không đổi. <Claim level="measured" source="docs/03-core-flow.md V3">Thấy trong plan của 3.5.5, hai tầng Partial và Final.</Claim>
+
+<Callout variant="pitfall" title="AQE skew join không giúp ở đây">
+  3.0 cũng có luật tách partition lệch, nhưng chỉ dành cho SortMergeJoin. Truy vấn SuperMart không có SortMergeJoin, và phần lệch nằm ở window.
+</Callout>
+
+## Vì đọc và chuyển quá nhiều
+
+### 4. Đọc thừa khi quét bảng lớn
+
+**Vấn đề.** Chỉ hỏi khu Bac, nhưng điều kiện đó nằm ở bảng cửa hàng. Phía hóa đơn không biết nên vẫn đọc và chuyển hết.
+
+<Compare
+  columns={["Dynamic Partition Pruning (3.0)", "Runtime bloom filter (3.3, mặc định 3.4)"]}
+  rows={[
+    { label: "Cách làm", values: ["Biết trước S1, S2 rồi mới mở thùng của hai cửa hàng đó", "Mở thùng, đối chiếu mã cửa hàng, loại ngay tại bàn"] },
+    { label: "Bớt được", values: ["Đọc", "Shuffle"] },
+    { label: "Cần điều kiện", values: ["Bảng lớn chia partition theo khóa join", "Bảng lớn vượt ngưỡng, bảng nhỏ đã lọc đủ nhỏ"] },
+  ]}
+/>
+
+<Claim level="release-notes" source="docs/03-core-flow.md V4">Bloom filter đã đo: 200.000 dòng qua shuffle còn 20.000, xem [Bớt việc trước khi shuffle](/vi/changes/engine).</Claim>
+
+Truy vấn SuperMart gốc không lọc bảng cửa hàng nên không kích hoạt cái nào.
+
+### 5. Quá nhiều mẩu nhỏ phải đi lấy
+
+**Vấn đề.** Mỗi reduce task lấy một đoạn từ mọi file map. 2.400 map task và 200 ngăn là 480.000 đoạn rất nhỏ. <Claim level="illustration" source="docs/03-core-flow.md V5, 1.11" />
+
+| Tính năng | Bản | Cách làm |
+|---|---|---|
+| Host-local read | 3.1 | Đoạn nằm cùng máy thì đọc thẳng từ đĩa |
+| Push-based shuffle | 3.2 | Đẩy và gộp sẵn các đoạn cùng ngăn ở máy đích |
+
+<Claim level="release-notes" source="docs/03-core-flow.md V5" />
+
+## Vì có thứ hỏng
+
+### 6. Máy biến mất giữa hai stage
+
+**Vấn đề.** File shuffle nằm trên đĩa executor. Máy đi thì file mất, phải chạy lại.
+
+**3.1 thêm decommissioning** cho Kubernetes và Standalone: được báo trước thì chuyển file đi trước. Chết đột ngột vẫn phải chạy lại. Xem [Khi có máy hỏng](/vi/flow/failure). <Claim level="release-notes" source="docs/03-core-flow.md V6" />
+
+### 7. Dữ liệu bẩn âm thầm thành NULL
+
+**Vấn đề.** Đơn 13 ghi số tiền là `N/A`. Phép `CAST` ra NULL, `sum` bỏ qua, tổng ra 22.0. Sai mà không ai biết. <Claim level="measured" source="docs/03-core-flow.md V7, labs/05_supermart_flow/extras.py">Đo trên 3.5.5.</Claim>
+
+**3.x có ANSI nhưng để tắt.** Bật `spark.sql.ansi.enabled` thì phép cast sai sẽ báo lỗi. 3.2 thêm `try_cast`, `try_add`, `try_divide` để chấp nhận NULL ở đúng chỗ bạn muốn. Tới 4.0 ANSI mới bật mặc định, xem [Dữ liệu vào](/vi/changes/data-types).
+
+## Vì cách dùng thay đổi
+
+### 8. Dữ liệu đến liên tục
+
+**Vấn đề.** Hóa đơn không còn là 3 file cố định.
+
+**Structured Streaming** chạy lại cùng pipeline cho từng đợt nhỏ và giữ tổng tạm giữa các đợt. 3.2 thêm state store RocksDB và session window, 3.3 thêm `Trigger.AvailableNow`, 3.4 thêm theo dõi tiến độ bất đồng bộ. Xem [Dữ liệu đến liên tục](/vi/streaming/loop). <Claim level="measured" source="docs/03-core-flow.md V8, N9">Streaming với `groupBy` đã chạy trên 3.5.5. Các mốc phiên bản theo release notes.</Claim>
+
+### 9. Code của bạn chạy chung với driver
+
+**Vấn đề.** Client và driver cùng một máy, cùng vòng đời. Client hết bộ nhớ thì driver sập theo, và hai bên phải cùng phiên bản.
+
+**3.4 thêm Spark Connect**, 3.5 ổn định cho Scala. Cũng ở 3.4, **parameterized SQL** cho phép truyền tham số thay vì nối chuỗi:
+
+<CodeBlock lang="python" code={`spark.sql("SELECT ... WHERE order_date >= :d", args={"d": "2026-10-01"})`} />
+
+<Claim level="release-notes" source="docs/03-core-flow.md V9">Connect trên 4.1.4 đã đo, xem [Spark Connect](/vi/changes/connect).</Claim>
+
+## Tổng hợp
+
+| # | Vấn đề | Tính năng | Bản | Kiểm chứng |
+|---|---|---|---|---|
+| 1 | Số partition là phỏng đoán | AQE gộp partition | 3.0, mặc định 3.2 | Đã chạy |
+| 2 | Cách join là phỏng đoán | Hint, AQE đổi join | 3.0 | Đã chạy (AQE) |
+| 3 | Lệch | WindowGroupLimit | 3.5 | Đã chạy |
+| 4 | Đọc thừa | DPP, bloom filter | 3.0, 3.3 | Bloom filter đã chạy |
+| 5 | Nhiều mẩu nhỏ | Host-local, push-based | 3.1, 3.2 | Theo release notes |
+| 6 | Máy biến mất | Decommissioning | 3.1 | Theo release notes |
+| 7 | Dữ liệu bẩn | ANSI, `try_cast` | 3.0, 3.2 | Hành vi mặc định đã chạy |
+| 8 | Dữ liệu liên tục | Structured Streaming | 3.x | Đã chạy |
+| 9 | Client dính driver | Spark Connect | 3.4, 3.5 | Đã chạy trên 4.1.4 |

@@ -11,7 +11,7 @@ const KIND = {up: 'Nâng cấp cải thiện', new: 'Thêm tính năng', base: '
 const F = [
   ['AQE: coalesce, đổi join, skew', '3.0 (mặc định 3.2)', 3, 'base', ['perf'], 'aqe', 'run', 'Plan cố định từ lúc lập.', 'Sửa plan giữa hai stage bằng kích thước thật: gộp partition nhỏ, đổi join, tách partition lệch.', 'V1 V2 V3; skew theo release notes'],
   ['WindowGroupLimit', '3.5', 3, 'base', ['perf'], 'opt', 'run', 'Mọi dòng đi qua shuffle rồi mới xếp hạng.', 'Cắt bớt dòng trước shuffle khi chỉ giữ rank nhỏ hơn hoặc bằng k.', 'Thấy trong plan 3.5.5, trước shuffle #2'],
-  ['DPP, runtime bloom filter', '3.0, 3.3/3.4', 3, 'base', ['perf'], 'opt', 'rn', 'Đọc và shuffle toàn bộ phía lớn.', 'Lọc bớt dữ liệu từ lúc chạy để đọc và shuffle ít hơn.', 'V4'],
+  ['DPP, runtime bloom filter', '3.0, 3.3/3.4', 3, 'base', ['perf'], 'opt', 'rn', 'Đọc và shuffle toàn bộ phía lớn.', 'Lọc bớt dữ liệu từ lúc chạy để đọc và shuffle ít hơn.', 'V4; bloom filter đã đo ở N6a'],
   ['Host-local read, push-based shuffle', '3.1, 3.2', 3, 'base', ['perf'], 'shuf', 'rn', 'Mọi block đọc theo đường chung.', 'Giảm chi phí đọc shuffle: đọc thẳng đĩa cùng máy, hoặc đẩy và gộp block trước.', 'V5'],
   ['Node decommissioning', '3.1', 3, 'base', ['rel'], 'ft', 'rn', 'Executor bị thu hồi thì mất file shuffle và phải chạy lại.', 'Executor sắp bị thu hồi chuyển block đi trước nên đỡ phải chạy lại.', 'V6'],
   ['ANSI (opt-in), try_cast', '3.0, 3.2', 3, 'base', ['rel'], 'parse', 'run', 'Cast sai ra NULL.', 'Bật ANSI bằng tay để lỗi cast hiện rõ; try_cast giữ hành vi trả NULL khi cố ý.', 'V7; hành vi mặc định đã chạy, ANSI theo release notes'],

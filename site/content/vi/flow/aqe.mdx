@@ -1,0 +1,103 @@
+---
+title: "AQE: sửa kế hoạch giữa chừng"
+description: "Sau mỗi stage, driver nhìn kích thước thật rồi gộp partition, đổi cách join hoặc tách phần quá lớn."
+section: flow
+order: 4
+prerequisites: [flow/shuffle]
+related: [changes/problems-3x]
+---
+
+Kế hoạch ban đầu dựa trên phỏng đoán. **Adaptive Query Execution** thay phỏng đoán bằng số đo, vào đúng lúc có số đo: giữa hai stage. AQE có từ 3.0, bật mặc định từ 3.2.
+
+<StepPlayer id="aqe-loop" />
+
+<Callout variant="note" title="AQE chỉ sửa được phần chưa chạy">
+  Khi AQE có số liệu thì file shuffle đã ghi xong. Nó đổi cách **đọc**, không đổi cách đã ghi. Vì vậy ba file của Exchange #1 giống hệt nhau khi bật hay tắt AQE: 186, 186 và 276 byte.
+</Callout>
+
+## Ba việc AQE làm
+
+<Compare
+  columns={["Gộp partition nhỏ", "Đổi cách join", "Tách partition lệch"]}
+  rows={[
+    { label: "Vấn đề", values: ["Nhiều task gần như không có việc", "Bảng nhỏ bị ước lượng thành lớn", "Một task gánh phần lớn dữ liệu"] },
+    { label: "Khi nào kích hoạt", values: ["Partition nhỏ hơn mục tiêu", "Một bên nhỏ hơn ngưỡng broadcast 10 MB", "Lớn hơn 5 lần trung vị và hơn 256 MB"] },
+    { label: "Làm gì", values: ["Một task đọc nhiều ngăn liền kề", "SortMergeJoin thành BroadcastHashJoin", "Chia một task thành nhiều task con"] },
+    { label: "Xảy ra với SuperMart", values: [true, false, false], note: "join đã là broadcast từ đầu, dữ liệu quá nhỏ để lệch" },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md 1.10">Hai luật đầu đã chạy trong lab. Luật tách partition lệch mô tả theo cấu hình của Spark, chưa chạy.</Claim>
+
+## Gộp partition: ngưỡng ở đâu
+
+| Cấu hình | Mặc định | Vai trò |
+|---|---|---|
+| `spark.sql.adaptive.coalescePartitions.enabled` | `true` | Bật, tắt việc gộp |
+| `spark.sql.adaptive.advisoryPartitionSizeInBytes` | 64 MB | Kích thước mong muốn của một partition |
+| `spark.sql.adaptive.coalescePartitions.minPartitionSize` | 1 MB | Mức chặn dưới của mục tiêu |
+| `spark.sql.adaptive.coalescePartitions.parallelismFirst` | `true` | Ưu tiên nhiều task song song, nên mục tiêu thường là 1 MB |
+
+Đổi mục tiêu thì kết quả đổi. Cùng dữ liệu, cùng luật:
+
+<Compare
+  columns={["Mặc định (1 MB)", "Mục tiêu 200 byte"]}
+  rows={[
+    { label: "Stage 2", values: ["1 task đọc 648 B", "3 task đọc 172, 172 và 304 B"] },
+    { label: "Dòng ghi qua Exchange #2", values: ["4", "5"], note: "một task thấy hết dữ liệu thì cắt được hạng 3 sớm hơn" },
+    { label: "Stage 3", values: ["1 task", "1 task"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md 1.10.5, labs/05_supermart_flow/aqe.py" />
+
+## Đổi cách join: cái gì tiết kiệm được
+
+Lab dựng hai bảng 4 dòng từ RDD, nên Spark không biết kích thước và chọn SortMergeJoin. Hai stage map chạy xong, AQE thấy bảng rất nhỏ và đổi sang BroadcastHashJoin.
+
+| Phần việc | Có tiết kiệm không |
+|---|---|
+| Ghi shuffle của cả hai bảng | Không. Đã xong trước khi AQE kịp biết |
+| Sắp xếp và ghép hai bên | Có |
+| Lấy dữ liệu qua mạng | Có. Task đọc phần shuffle nằm ngay trên executor của nó |
+
+<Claim level="measured" source="docs/03-core-flow.md 1.10.6, labs/05_supermart_flow/join_switch.py">Plan cuối có `AQEShuffleRead local`, và hai `Exchange` vẫn còn. Nếu đọc từ Parquet thì Spark chọn broadcast ngay từ đầu, đỡ cả phần ghi.</Claim>
+
+## Tách partition lệch: cái giá phải trả
+
+Giả sử ngăn p3 của `orders` quá lớn và nằm trong ba file. AQE chia nó cho ba task con, mỗi task một file.
+
+Nhưng một dòng `orders` có thể khớp với bất kỳ dòng `stores` nào cùng khóa, nên **mỗi** task con phải đọc đủ ngăn p3 của `stores`. Phần đó bị đọc lặp ba lần. <Claim level="illustration" source="docs/03-core-flow.md 1.10.6" />
+
+<Callout variant="pitfall" title="Luật này chỉ dành cho SortMergeJoin">
+  Nó không giúp khi một khu vực quá lớn làm chậm bước xếp hạng (window) hay bước cộng. Với top-N theo nhóm, thứ giúp là `WindowGroupLimit`, xem [vấn đề số 3](/vi/changes/problems-3x).
+</Callout>
+
+## Nhận ra AQE trong plan
+
+<CodeBlock lang="text" title="Final Plan, rút gọn" highlight={[1, 6, 11]} code={`AdaptiveSparkPlan isFinalPlan=true
++- ResultQueryStage 3
+   +- Filter (rk <= 2)
+      +- Window ...
+         +- Sort ...
+            +- AQEShuffleRead coalesced          <- quyết định B
+               +- ShuffleQueryStage 2
+                  +- Exchange hashpartitioning(region, 4)
+                     +- WindowGroupLimit ... Partial
+                        +- HashAggregate(... sum(amount))
+                           +- AQEShuffleRead coalesced   <- quyết định A
+                              +- ShuffleQueryStage 1
+                                 +- Exchange hashpartitioning(region, product_id, 4)`} />
+
+- `isFinalPlan=true`: plan đã chạy xong. Gọi `explain()` trước khi chạy thì chỉ thấy plan ban đầu.
+- `AQEShuffleRead coalesced`: đã gộp. `local`: đọc tại chỗ sau khi đổi sang broadcast.
+- Trong Spark UI có thể thấy stage `SKIPPED`. Không phải lỗi: AQE gửi nhiều job nối tiếp, job sau nhắc lại stage đã có kết quả.
+
+<Claim level="measured" source="docs/03-core-flow.md 1.10.4">Web UI của 4.2 đặt plan đầu và plan cuối cạnh nhau, theo release notes.</Claim>
+
+<Quiz
+  question="AQE đổi SortMergeJoin thành BroadcastHashJoin. Vì sao trong plan vẫn còn hai Exchange?"
+  options={["Vì AQE chưa chạy xong", "Vì hai bảng đã ghi shuffle xong trước khi AQE có số liệu", "Vì BroadcastHashJoin luôn cần shuffle"]}
+  answer={1}
+  explanation="AQE cần kích thước thật, mà kích thước thật chỉ có sau khi ghi shuffle. Nó tiết kiệm phần sau đó: sắp xếp, ghép và đọc qua mạng."
+/>

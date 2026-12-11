@@ -1,242 +1,206 @@
-# Apache Spark: tài liệu, lab và sơ đồ tương tác (3.x đến 4.x)
+# Sổ tay Apache Spark
 
-Repo học Spark xoay quanh **một ví dụ duy nhất** (SuperMart, 12 hóa đơn) và **một bộ khung ổn định** (core flow: code, plan, DAG, task, shuffle). Mỗi version hoặc tính năng mới được gắn vào đúng bước của khung, nên chỉ cần học khung một lần rồi học phần khác biệt.
+Repo chia sẻ kiến thức về Spark bằng tiếng Việt. Bạn **đọc** trên một cuốn sổ có tranh, sơ đồ động và flow 3D, rồi **làm** bài tập chạy trên Spark thật.
 
-Repo gồm ba phần dùng chung số liệu, có thể đối chiếu qua lại:
+![Bìa cuốn sổ và thùng hóa đơn](docs/images/so-bia.png)
 
-| Phần | Thư mục | Dùng để |
+Cả repo dùng một ví dụ: chuỗi siêu thị SuperMart, **12 hóa đơn**, một câu hỏi "mỗi khu vực bán chạy nhất món gì?". Nó đủ nhỏ để bạn tự cộng lại từng con số, nhưng đi qua đúng những bước mà 3 tỷ hóa đơn phải đi.
+
+| Bạn muốn | Dùng | Cần cài |
 |---|---|---|
-| Tài liệu | [docs/](docs/) | Đọc: giải thích, so sánh 3.x và 4.x, checklist nâng cấp |
-| Lab | [labs/](labs/README.md) | Chạy: tái hiện số liệu trong tài liệu bằng image Docker chính thức |
-| Web trực quan | [visual/](visual/README.md) | Xem: sơ đồ chuyển động và mô phỏng từng bước, chạy local bằng HTML thuần |
+| Học từ đầu, dễ hiểu nhất | [Cuốn sổ trên web](https://knowledge-hub-space.github.io/spark/) | Không cần gì |
+| Mở cuốn sổ trên máy mình, hoặc sửa nội dung | [`make web`](#1-bắt-đầu) | Node 22+ |
+| Đọc nhanh, tìm chữ, đọc ngay trên GitHub | [File Markdown trong `docs/`](#3-đọc-bằng-file-markdown) | Không cần gì |
+| Tự tay viết, có kiểm tra kết quả | [7 bài tập](#4-làm-bài-tập): `make exercise EX=1` | Docker |
+| Xem Spark thật chạy ra sao | [Các lab](#5-chạy-lab): `make lab` | Docker |
 
-Phạm vi: Spark 3.0 đến 3.5 và 4.0 đến 4.3 (số liệu tính đến 12/2026).
+## 1. Bắt đầu
 
-## Mục lục
-
-1. [Bắt đầu nhanh](#1-bắt-đầu-nhanh)
-2. [Yêu cầu](#2-yêu-cầu)
-3. [Dùng web trực quan](#3-dùng-web-trực-quan)
-4. [Chạy lab](#4-chạy-lab)
-5. [Đọc tài liệu](#5-đọc-tài-liệu)
-6. [Quy ước nhãn độ tin cậy](#6-quy-ước-nhãn-độ-tin-cậy)
-7. [Cấu trúc repo](#7-cấu-trúc-repo)
-8. [Kiểm tra repo](#8-kiểm-tra-repo)
-9. [Xử lý sự cố](#9-xử-lý-sự-cố)
-10. [Dùng với Claude Code](#10-dùng-với-claude-code)
-11. [Phạm vi version](#11-phạm-vi-version)
-
-## 1. Bắt đầu nhanh
+Chỉ muốn đọc thì mở <https://knowledge-hub-space.github.io/spark/>. Muốn làm bài tập, chạy lab hoặc sửa nội dung thì tải repo về:
 
 ```bash
-make web        # mở máy chủ web tại http://localhost:8765/
+git clone git@github.com:Knowledge-Hub-Space/spark.git
+cd spark
+make web
 ```
 
-Rồi vào <http://localhost:8765/>. Muốn chạy một lab (cần Docker):
+Mở <http://localhost:4310/>. Lần đầu, `make web` tự cài các gói cần thiết nên mất vài phút; những lần sau mở ngay. Dừng bằng `Ctrl+C`.
+
+Cuốn sổ dựng bằng [Docframes](https://github.com/luuduccanh34/docframes). Nếu chưa có, lệnh cài sẽ tải repo đó vào thư mục `docframes`
+
+Làm thử bài tập đầu tiên (mở Docker trước):
 
 ```bash
-make lab LAB=01_core_flow/lab.py TARGET=spark4     # Spark 4.x
-make lab LAB=01_core_flow/lab.py TARGET=spark35    # Spark 3.5, để so sánh
+make exercise EX=1
 ```
 
-`make help` liệt kê mọi lệnh. Không có `make` thì dùng lệnh gốc ở các mục bên dưới.
+`make help` liệt kê mọi lệnh.
 
-## 2. Yêu cầu
+## 2. Đọc trên web
 
-| Thành phần | Dùng cho | Ghi chú |
-|---|---|---|
-| Python 3.8 trở lên | Web (`visual/serve.py`), `scripts/check.py` | Không cần cài thư viện nào |
-| Trình duyệt hiện đại | Web | Web là HTML, CSS, JS thuần, không cần mạng |
-| Docker | Lab | Kéo image `apache/spark` lần đầu mất vài phút |
-| `make` (tùy chọn) | Lệnh tắt | Có sẵn trên macOS và Linux |
+Mở sổ, bấm **Mở sổ** để tới mục lục. Bấm một chương để xem tóm tắt, bấm **Mở trang này** để vào.
 
-Lab không cần cài Spark hay Java trên máy: mọi thứ chạy trong container.
+![Mục lục: bên trái là các chương, bên phải là tóm tắt và các trang của chương](docs/images/so-muc-luc.png)
 
-## 3. Dùng web trực quan
-
-### Mở web
-
-```bash
-make web                       # hoặc: cd visual && python3 serve.py 8765
-make web PORT=9000             # đổi cổng
-```
-
-`serve.py` tắt cache của trình duyệt nên sửa file xong chỉ cần tải lại trang. Có thể mở thẳng `visual/index.html` bằng `file://`, nhưng nên dùng máy chủ.
-
-### Bắt đầu từ đâu
-
-Chỉ cần mở trang chủ `index.html`: các trang còn lại được nhúng thành tab, chọn ở thanh bên trái. Trang chủ chia thành ba nhóm:
-
-| Nhóm | Trang | Dùng khi |
-|---|---|---|
-| **Kiến trúc chuyển động** (sơ đồ tự chạy, tua được) | Kiến trúc tổng quan; Từ truy vấn đến plan; Lập lịch task; File shuffle; AQE; Streaming | Muốn thấy dữ liệu và thông điệp chạy giữa Client, Driver, Executor, Storage |
-| **Mô phỏng từng bước và số liệu** | Từng bước: core flow; Số liệu: file shuffle; Mô phỏng: AQE; Mô phỏng: streaming | Muốn bấm từng bước trên 12 dòng dữ liệu và đối chiếu con số |
-| **Tham chiếu** | So sánh Spark 3.x và 4.x | Muốn tra tính năng nào mới, tính năng nào cải thiện, lọc theo version và bước của flow |
-
-Gợi ý lộ trình lần đầu:
-
-1. **Kiến trúc tổng quan**, kịch bản *Batch*: xem một truy vấn đi từ Client qua Driver tới Executor.
-2. Bật tùy chọn **AQE**, chạy lại, xem Exchange #2 thay đổi số task (xem thêm trang *AQE*).
-3. Chuyển sang kịch bản *Streaming với file*, rồi *Streaming với Kafka*. Với Kafka, tắt **Spark 4.x** là micro-batch kiểu 3.x, bật là Real-time Mode.
-4. Mở **So sánh Spark 3.x và 4.x** để tra từng thay đổi.
-
-### Điều khiển trên mỗi sơ đồ
-
-| Điều khiển | Tác dụng |
+| Chương | Trả lời câu hỏi |
 |---|---|
-| Danh sách kịch bản | Chọn luồng: batch, streaming với file, streaming với Kafka, executor chết... |
-| Ô tùy chọn (AQE, Spark 4.x...) | Bật tắt rồi sơ đồ chạy lại để so sánh; chỉ hiện với kịch bản có liên quan |
-| Nút "i" cạnh ô tùy chọn | Giải thích tùy chọn đó thay đổi gì |
-| Chạy (Tạm dừng), Về đầu, tốc độ | Phát tự động; chọn 0.5x, 1x hoặc 2x |
-| Thanh thời gian | Kéo để tua tới lui; mọi thứ là hàm của thời gian |
-| Danh sách bước ở cột phải | Bấm một bước để nhảy tới đó; mỗi bước có tiêu đề và giải thích |
-| Bấm vào một nút của sơ đồ | Xem vai trò của nút (Driver, Executor, MapOutputTracker...) |
-| Nút "Chế độ sáng/tối" (góc trên phải) | Đổi giao diện sáng hoặc tối; lựa chọn được nhớ, lần đầu theo cài đặt của hệ điều hành |
-| Nút Overview | Mục đích, dữ liệu và câu query của kịch bản, cùng cách đọc sơ đồ |
-| Huy hiệu cam (khi bật Spark 4.x) | Điểm khác của 4.x; liền nét là đã chạy lab, đứt vàng là chỉ theo release notes |
+| 1. Giới thiệu | Cuốn sổ giải bài toán gì? |
+| 2. Tổng quan | Spark là gì, vì sao cần nó? |
+| 3. Ví dụ xuyên suốt | Hai bảng dữ liệu, câu SQL và đáp án |
+| 4. Kiến trúc tổng quan | Spark gồm những gì? |
+| 5. Chuyên sâu từng thành phần | Plan, stage, task, shuffle, AQE, khi có máy hỏng |
+| 6. Streaming | Hóa đơn cứ đến liên tục thì sao? |
+| 7. Phiên bản | Từ 3.0 đến 4.3: bản nào thêm gì, sửa gì? |
+| 8. Data flow | Hai flow 3D đi theo hóa đơn số 7 |
+| 9. Tra cứu | Bảng so sánh, nâng cấp, bài tập, lab |
 
-Chi tiết cách tổ chức trang và cách thêm trang mới: [visual/README.md](visual/README.md).
+**Nên đọc thế nào**
 
-## 4. Chạy lab
+- **Mới học:** đọc lần lượt từ chương 1. Xong chương 3 thì làm bài tập 1.
+- **Chỉ có 10 phút:** xem truyện ở chương 2, rồi chương 4.
+- **Đang dùng 3.5:** vào chương 7, trang "4.x khác 3.x ở đâu", rồi trang "Nâng cấp từ 3.5 lên 4.x" ở chương 9.
 
-Mỗi lab là một file PySpark chạy trong container bằng `spark-submit --master local[2]`. Bảng đầy đủ các lab, mục tài liệu tương ứng và version hỗ trợ nằm ở [labs/README.md](labs/README.md).
+**Dùng sơ đồ**
 
-### Lệnh cơ bản
+![Một flow từng bước: sơ đồ ở trên, lời giải thích ở dưới](docs/images/so-flow.png)
 
-```bash
-make lab LAB=<thư mục>/<file>.py TARGET=spark4|spark35 [ARGS="<tham số>"]
-# tương đương:  cd labs && ./run.sh <thư mục>/<file>.py spark4|spark35 [tham số]
+| Muốn | Làm |
+|---|---|
+| Xem dữ liệu chạy | Bấm **Tự chạy**, hoặc **Tiếp** và **Quay lại**, hoặc phím mũi tên trái phải |
+| Biết một ô làm gì | Bấm vào ô đó. Ô viền đậm có thể mở sơ đồ bên trong |
+| Đổi sang lời đời thường | Chuyển **Kỹ thuật** sang **Đời sống** (ở flow có ví dụ phòng kế toán) |
+| Biết dòng kết quả từ đâu ra | Trỏ vào dòng đó trong bảng dưới mỗi bước |
+| Đi trong flow 3D | Cuộn trang; cuộn ngược thì cảnh chạy lùi |
+| Về mục lục | Nút **Mục lục** hoặc phím `Esc` |
+
+![Flow 3D: đi theo hóa đơn số 7](docs/images/so-flow-3d.png)
+
+Sổ nhớ bạn đã đọc tới đâu (lưu trong trình duyệt) và theo giao diện sáng hoặc tối của máy.
+
+**Bộ mô phỏng bổ sung.** `make visual` mở <http://localhost:8765/>: các sơ đồ tua được theo thời gian (chọn kịch bản, bật tắt AQE, cho executor chết). Phần này chỉ cần Python, không cần Node. Cách dùng: [visual/README.md](visual/README.md).
+
+## 3. Đọc bằng file Markdown
+
+`docs/` chứa nội dung gốc, chi tiết hơn sổ và có mọi con số kèm cách đo. Đọc theo thứ tự:
+
+| File | Nội dung |
+|---|---|
+| [00-roadmap](docs/00-roadmap.md) | Bản đồ học và danh sách tự đánh giá |
+| [01-overview](docs/01-overview.md) | Spark là gì, kể bằng phòng kế toán |
+| [02-architecture](docs/02-architecture.md) | Driver, executor, cluster manager |
+| [03-core-flow](docs/03-core-flow.md) | **Tài liệu chính.** Phần 1: một truy vấn đi từ code tới task. Phần 2: 9 vấn đề 3.x giải quyết. Phần 3: 4.x thêm gì, gồm streaming (N9) |
+| [04-components](docs/04-components/README.md) | Từng thành phần qua các bản |
+| [05-versions](docs/05-versions/) | [3.x](docs/05-versions/spark-3x.md), [4.x](docs/05-versions/spark-4x.md), [bảng so sánh](docs/05-versions/comparison.md), [lịch phát hành](docs/05-versions/releases.md) |
+| [06-migration](docs/06-migration-3x-to-4x.md) | Việc cần làm khi nâng cấp 3.5 lên 4.x |
+
+Tài liệu dài nên dùng mã mục (`1.7`, `V3`, `N9.4`) để tìm. Trang trong sổ cũng ghi nguồn bằng các mã này.
+
+## 4. Làm bài tập
+
+Mỗi bài là một file có chỗ `TODO`. Bạn điền rồi chạy. Một đoạn code có sẵn (`grader.py`) so kết quả của bạn với đáp án và in ra từng ý:
+
+```text
+=== Bài 1 ===
+  [ĐÚNG] có đủ cột region, product_id, revenue
+  [ĐÚNG] đúng 4 dòng, 2 sản phẩm mỗi khu vực
+  [CHƯA] doanh thu khớp đáp án
+         Gợi ý: đơn 3 (tháng 9) và đơn 11 (tháng 8) không thuộc quý 4
 ```
 
-Ví dụ:
+| Bài | Bạn làm gì | Đọc trước trong sổ |
+|---|---|---|
+| 1 | Viết truy vấn top 2 sản phẩm mỗi khu vực | Chương 3 |
+| 2 | Đoán số shuffle, stage, task rồi so với plan | Chương 5: Từ code tới kế hoạch, Stage và task |
+| 3 | Viết lại join để bỏ shuffle thừa | Chương 5: Một lần shuffle |
+| 4 | Chỉnh AQE để gộp partition vừa phải | Chương 5: AQE |
+| 5 | Tính tổng khi dữ liệu có dòng hỏng | Chương 7: Dữ liệu vào |
+| 6 | Streaming chạy lại mà không đọc lại dữ liệu cũ | Chương 6: Dữ liệu đến liên tục |
+| 7 | Viết lại bài 1 bằng pipe syntax của 4.0 | Chương 7: SQL viết gọn hơn |
 
 ```bash
-make lab LAB=05_supermart_flow/lab.py TARGET=spark4 ARGS=true    # AQE bật
-make lab LAB=05_supermart_flow/lab.py TARGET=spark4 ARGS=false   # AQE tắt
-make lab-both LAB=02_ansi_behavior/lab.py                        # chạy 3.5 và 4.x rồi diff
+make exercise EX=3                   # kiểm tra bài 3 trên Spark 4.0
+make exercise EX=3 TARGET=spark35    # kiểm tra trên Spark 3.5
+make solution EX=3                   # chạy lời giải
 ```
 
-### Chọn version
+File bài nằm ở `labs/exercises/`. Đề, gợi ý từng bài và cách thêm bài mới: [labs/exercises/README.md](labs/exercises/README.md).
 
-Mặc định dùng `apache/spark:4.0.0-python3` (target `spark4`) và `apache/spark:3.5.5-python3` (target `spark35`). Đổi bằng biến môi trường:
+## 5. Chạy lab
+
+Lab là chương trình viết sẵn: chạy để thấy plan, stage, file shuffle và state thật. Số đo trong sổ và `docs/` lấy từ đây.
+
+```bash
+make lab LAB=05_supermart_flow/lab.py ARGS=false    # truy vấn SuperMart, AQE tắt
+make lab LAB=05_supermart_flow/lab.py ARGS=true     # AQE bật: số task giảm
+make lab-both LAB=02_ansi_behavior/lab.py           # chạy 3.5 và 4.x rồi in phần khác nhau
+```
+
+Mỗi lab in các đoạn `=== tiêu đề ===`; nhiều lab có thêm dòng "Quan sát" chỉ chỗ cần nhìn. Mặc định là Spark 4.0.0, thêm `TARGET=spark35` để dùng 3.5.5. Muốn bản khác thì đặt biến:
 
 ```bash
 SPARK4_IMAGE=apache/spark:4.3.0-python3 make lab LAB=06_new_versions/lab.py
 ```
 
-Một số tính năng chỉ có từ version nào đó (`QUALIFY` từ 4.2, `JSON_TABLE` và `ASOF JOIN` từ 4.3), nên cần đổi image để thấy; mỗi lab ghi rõ trong [labs/README.md](labs/README.md).
+Vài lab cần `pandas` và `pyarrow`, dựng image phụ một lần bằng `make image VERSION=4.2.1`. Danh sách lab, bản Spark từng lab cần và mục tài liệu tương ứng: [labs/README.md](labs/README.md).
 
-### Lab cần pandas, pyarrow, grpcio
+## 6. Tin được tới đâu
 
-Image chính thức không kèm các thư viện này. Dựng image phụ rồi trỏ biến vào:
+Mỗi khẳng định kỹ thuật có một nhãn:
 
-```bash
-make image VERSION=4.2.1
-SPARK4_IMAGE=spark-lab:4.2.1 make lab LAB=05_supermart_flow/python_udf.py
-```
-
-Thiếu `pandas` hoặc `pyarrow`, Arrow UDF **âm thầm quay về** cách cũ, kết quả plan sẽ không như tài liệu.
-
-### Lab 07 (Spark 4.x nâng cao)
-
-`labs/07_spark4_on_supermart/` có script riêng (VARIANT, Python Data Source, `transformWithState`, Declarative Pipelines, Spark Connect). Xem [README của lab 07](labs/07_spark4_on_supermart/README.md); phần lớn cần image `spark-lab`.
-
-### Đọc kết quả
-
-Mỗi lab in các đoạn `=== tiêu đề ===` kèm dòng "Quan sát" nói cần nhìn gì. Chạy trên cả hai version rồi so sánh output là cách nhanh nhất để thấy khác biệt.
-
-## 5. Đọc tài liệu
-
-| Bước | Tài liệu | Mục tiêu |
+| Trong sổ | Trong `docs/` | Nghĩa |
 |---|---|---|
-| 0 | [docs/00-roadmap.md](docs/00-roadmap.md) | Bản đồ học, mô hình "khung và delta", checklist tự đánh giá |
-| 1 | [docs/01-overview.md](docs/01-overview.md) | Spark là gì, ví dụ SuperMart ở quy mô lớn |
-| 2 | [docs/02-architecture.md](docs/02-architecture.md) | Driver, executor, cluster manager; Classic và Connect |
-| 3 | [docs/03-core-flow.md](docs/03-core-flow.md) | **Tài liệu trung tâm.** Phần 1: khung từ code đến task, shuffle, AQE. Phần 2: 3.x giải quyết 9 vấn đề (V1 đến V9). Phần 3: 4.x thêm gì (N1 đến N11, N9 là streaming) |
-| 4 | [docs/04-components/](docs/04-components/README.md) | Từng thành phần qua các version |
-| 5 | [docs/05-versions/](docs/05-versions/) | Từng version: [spark-3x](docs/05-versions/spark-3x.md), [spark-4x](docs/05-versions/spark-4x.md), [so sánh](docs/05-versions/comparison.md), [lịch phát hành](docs/05-versions/releases.md) |
-| 6 | [docs/06-migration-3x-to-4x.md](docs/06-migration-3x-to-4x.md) | Checklist nâng cấp 3.5 lên 4.x |
+| Đo bằng lab | (không nhãn) | Đã chạy trên image `apache/spark` chính thức |
+| Theo release notes | *Theo release notes* | Lấy từ ghi chú phát hành, repo chưa chạy thử |
+| Minh họa | *Minh họa* | Ví dụ dựng để giải thích |
+| Kiến thức nền | *Kiến thức nền* | Hiểu biết chung về Spark |
 
-Theo mục đích:
+Số giây là một lần chạy trên máy cá nhân, không phải benchmark. Nguồn và những gì chưa kiểm chứng: [REFERENCE.md](REFERENCE.md).
 
-| Muốn | Đọc |
-|---|---|
-| Hiểu Spark chạy một truy vấn thế nào | 01, 02, rồi 03 Phần 1 (kết hợp web "Kiến trúc tổng quan" và lab `05_supermart_flow`) |
-| Phân biệt 3.x và 4.x | 03 Phần 2 và 3, `comparison.md`, trang web "So sánh Spark 3.x và 4.x" |
-| Hiểu streaming, state, Real-time Mode | 03 mục N9, web "Streaming", lab `04_streaming_state` và `05_supermart_flow/streaming_*.py` |
-| Lên kế hoạch nâng cấp | `06-migration`, `releases.md` |
-| Tra một tính năng của một version | `05-versions/spark-3x.md`, `spark-4x.md` |
+Phạm vi: Spark 3.0 đến 3.5 và 4.0 đến 4.3, cập nhật 12/2026. Lịch hỗ trợ từng bản: [releases.md](docs/05-versions/releases.md).
 
-## 6. Quy ước nhãn độ tin cậy
-
-Dùng thống nhất trong tài liệu, lab và web:
-
-| Nhãn | Nghĩa |
-|---|---|
-| (không nhãn) | Đã chạy lab trên image `apache/spark` chính thức, số liệu là số đo thật |
-| *Theo release notes* | Lấy từ ghi chú phát hành chính thức, **chưa** tái hiện bằng lab (web: huy hiệu đứt vàng) |
-| *Minh họa* | Do tài liệu hoặc web dựng để giải thích (ví dụ kịch bản executor chết) |
-| *Kiến thức nền* | Kiến thức chung về Spark, không lấy từ release notes cụ thể |
-
-Danh sách nguồn, image đã dùng cho từng nhóm kết quả và các điểm chưa kiểm chứng: [REFERENCE.md](REFERENCE.md). Số thời gian (độ trễ, giây) là một lần chạy trên `local[2]` hoặc `local[4]`, chỉ dùng để so sánh tương đối.
-
-## 7. Cấu trúc repo
-
-```
-.
-├── README.md             Tài liệu này
-├── REFERENCE.md          Nguồn, phạm vi kiểm chứng, điểm chưa kiểm chứng
-├── CLAUDE.md             Hướng dẫn cho Claude Code (xem mục 10)
-├── Makefile              Lệnh tắt: web, lab, image, check
-├── .claude/spark-cache/  Bản tóm tắt kiến thức Spark cho Claude Code
-├── docs/                 Tài liệu (00 đến 06)
-├── labs/                 Lab PySpark + run.sh + Dockerfile
-│   ├── 01_core_flow ... 07_spark4_on_supermart
-│   ├── run.sh            Chạy một lab trong container
-│   ├── build-image.sh    Dựng image spark-lab (pandas, pyarrow, grpcio)
-│   └── Dockerfile
-├── visual/               Web tĩnh
-│   ├── index.html        Trang chủ: thanh bên, tab, trang tổng quan
-│   ├── serve.py          Máy chủ không cache
-│   ├── arch.html         Khung của các trang kiến trúc (?p=overview|catalyst|scheduler|shuffle|aqe|streaming)
-│   ├── archengine.js     Engine SVG dùng chung
-│   ├── arch/*.js         Mô tả (SPEC) từng trang kiến trúc
-│   ├── batch-flow, shuffle-files, aqe, streaming, versions   Trang mô phỏng và tham chiếu
-│   └── assets/           data.js (số đo thật), lib.js, style.css
-└── scripts/check.py      Kiểm tra link, cú pháp, chính tả
-```
-
-## 8. Kiểm tra repo
-
-```bash
-make check      # hoặc: python3 scripts/check.py
-```
-
-Kiểm tra: link tương đối trong Markdown, cú pháp Python của mọi lab, tài nguyên được HTML tham chiếu, các cách viết sai chính tả đã biết, và dấu vết không mong muốn (emoji, dòng ghi công của công cụ). Chạy trước mỗi lần commit.
-
-## 9. Xử lý sự cố
+## 7. Xử lý sự cố
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Web không đổi sau khi sửa file | Dùng `make web` (không cache) thay cho `python3 -m http.server`; tải lại cứng (Cmd+Shift+R) |
-| `Address already in use` | Cổng bận: `make web PORT=9000` |
-| Lab báo `docker: command not found` hoặc không kết nối được | Cài và mở Docker Desktop |
-| Lab báo không tìm thấy image | Tag không tồn tại trên Docker Hub; kiểm tra lại `SPARK4_IMAGE` |
-| `DATA_SOURCE_NOT_FOUND` khi đọc state | Đúng với 3.5 (không có State Data Source); chạy với `spark4` |
-| `PARSE_SYNTAX_ERROR` ở `QUALIFY`, `JSON_TABLE`, `ASOF JOIN` | Image cũ hơn version tính năng; đổi `SPARK4_IMAGE` (4.2 cho QUALIFY, 4.3 cho hai cái còn lại) |
-| Kết quả Python UDF không khớp tài liệu | Thiếu pandas hoặc pyarrow; dùng image `spark-lab` (mục 4) |
+| `Cần Node 22 trở lên` | Cài bản mới tại <https://nodejs.org> |
+| `Thiếu corepack` | Chạy `npm install -g corepack` (Node 25 trở đi không kèm sẵn) |
+| `Module not found: @docframes/...` | Chạy `make setup`. Thư mục `docframes` phải nằm cạnh repo này |
+| Sổ lỗi sau khi pull bản mới | Cập nhật `docframes` (`git -C ../docframes pull`) rồi `make setup` |
+| `address already in use` | Đổi cổng: `make web PORT=4400`, `make visual VISUAL_PORT=9000` |
+| `Cannot connect to the Docker daemon` | Mở Docker Desktop, đợi nó sẵn sàng rồi chạy lại |
+| Docker không tìm thấy image | Tag trong `SPARK4_IMAGE` không có trên Docker Hub |
+| `PARSE_SYNTAX_ERROR` ở `QUALIFY`, `JSON_TABLE`, `ASOF JOIN` | Cần bản mới hơn: 4.2 cho `QUALIFY`, 4.3 cho hai cái còn lại |
+| Python UDF ra plan khác tài liệu | Thiếu `pandas` hoặc `pyarrow`: dùng image phụ ở mục 5 |
 
-## 10. Dùng với Claude Code
+Không có `make` (Windows): dùng WSL, hoặc chạy lệnh gốc ghi trong [Makefile](Makefile).
 
-Repo có sẵn bộ nhớ đệm để hỏi Claude Code về Spark mà không phải đọc lại hàng nghìn dòng tài liệu:
+## 8. Đóng góp
 
-- [CLAUDE.md](CLAUDE.md): bản đồ repo, quy ước viết, cách trả lời.
-- [.claude/spark-cache/](.claude/spark-cache/README.md): các bản tóm tắt ngắn (khung core flow, số đo thật, 3.x và 4.x, streaming, lab, web, thuật ngữ), mỗi file trỏ về đoạn tài liệu gốc để đào sâu khi cần.
+```
+.
+├── docs/        Nội dung gốc (Markdown), ảnh trong docs/images/
+├── site/        Cuốn sổ trên web: content/vi/*.mdx (trang), src/visuals/spark/*.ts (sơ đồ, flow, sổ)
+├── labs/        Lab PySpark chạy bằng Docker
+│   └── exercises/   Bài tập, code kiểm tra, lời giải
+├── visual/      Bộ mô phỏng bổ sung (HTML thuần)
+├── scripts/     check.py: kiểm tra link, cú pháp, chính tả
+├── REFERENCE.md Nguồn và phạm vi kiểm chứng
+└── CLAUDE.md, .claude/   Quy ước và bản tóm tắt cho Claude Code
+```
 
-Sau khi pull repo, mở Claude Code ở thư mục gốc; Claude đọc `CLAUDE.md` rồi tra cache trước, chỉ mở `docs/` khi cần chi tiết. Khi sửa tài liệu hoặc lab, cập nhật cache tương ứng (quy ước nằm trong `CLAUDE.md`).
+| Sửa gì | Làm ở đâu |
+|---|---|
+| Kiến thức | `docs/` trước, rồi trang tương ứng trong `site/content/vi/` |
+| Sơ đồ, flow của sổ | `site/src/visuals/spark/`. Trang mới phải khai trong `pages` của một chương ở `spark.notebook.ts`, không thì không mở được |
+| Lab hoặc bài tập | `labs/`, kèm bảng trong `labs/README.md` hoặc `labs/exercises/README.md` |
 
-## 11. Phạm vi version
+Trước khi gửi thay đổi:
 
-- **3.x**: 3.0 (06/2020) đến 3.5; 3.5.10 ra 22/11/2026, LTS mở rộng đến 11/2027, chỉ vá bảo mật.
-- **4.x**: 4.0 (23/05/2025), 4.1 (16/12/2025), 4.2 (14/07/2026), 4.3 (30/10/2026, bắt đầu nhịp phát hành theo quý). Bản vá mới nhất cùng ngày 27/10/2026: 4.0.5, 4.1.4, 4.2.1. 4.5 dự kiến là LTS của dòng 4.
-- Lịch đầy đủ và chính sách hỗ trợ: [docs/05-versions/releases.md](docs/05-versions/releases.md).
+```bash
+make check         # link, cú pháp, chính tả
+make site-check    # nếu đụng tới site/
+```
+
+Khi thay đổi trong `site/` vào nhánh `main`, GitHub Actions tự dựng lại và đưa lên <https://knowledge-hub-space.github.io/spark/> ([pages.yml](.github/workflows/pages.yml)). Muốn xem trước bản tĩnh: tắt `make web`, chạy `make site-build`, kết quả ở `site/out/`.
+
+Quy ước viết (nhãn, chính tả, việc phải cập nhật cùng nhau) nằm ở [CLAUDE.md](CLAUDE.md), áp dụng cho cả người lẫn Claude Code. Cách viết sơ đồ và flow: `ai/SKILL.md` trong repo Docframes.

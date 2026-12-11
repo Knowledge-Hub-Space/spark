@@ -1,10 +1,11 @@
-# visual: flow trực quan
+# visual: bộ mô phỏng bổ sung
 
-Mô phỏng tương tác cho luồng SuperMart trong [docs/03-core-flow.md](../docs/03-core-flow.md). HTML, CSS, JS thuần, không phụ thuộc thư viện.
+Nơi đọc chính là cuốn sổ (`make web`, mã ở `site/`). Thư mục này giữ các sơ đồ tua được theo thời gian và trang số liệu, dùng khi muốn thử nhiều kịch bản. Mô phỏng tương tác cho luồng SuperMart trong [docs/03-core-flow.md](../docs/03-core-flow.md). HTML, CSS, JS thuần, không phụ thuộc thư viện.
 
 ## Mở
 
 ```bash
+make visual                              # từ thư mục gốc, hoặc:
 cd visual && python3 serve.py 8765
 ```
 

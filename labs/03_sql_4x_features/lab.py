@@ -9,7 +9,7 @@ spark = SparkSession.builder.appName("lab03-sql4x").getOrCreate()
 spark.sparkContext.setLogLevel("OFF")
 print("Spark version:", spark.version)
 if int(spark.version.split(".")[0]) < 4:
-    print("Lab này dành cho Spark 4.x. Thóat.")
+    print("Lab này dành cho Spark 4.x. Thoát.")
     raise SystemExit(0)
 
 

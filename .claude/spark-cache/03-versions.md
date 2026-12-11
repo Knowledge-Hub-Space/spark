@@ -13,7 +13,7 @@ Khung (core flow) giữ nguyên; mỗi tính năng mới **cắm vào một bư�
 | V1 | Số partition sau shuffle là phỏng đoán | AQE coalesce (3.0, mặc định 3.2) |
 | V2 | Chọn join bằng ước lượng lúc lập plan | Join hints, AQE đổi join theo số liệu thật (3.0) |
 | V3 | Skew | AQE skew join (3.0, không áp dụng cho truy vấn SuperMart); `WindowGroupLimit` (3.5, thấy trong plan 3.5.5) |
-| V4 | Đọc thừa ở scan | DPP (3.0), runtime bloom filter (3.3, mặc định 3.4); theo release notes |
+| V4 | Đọc thừa ở scan | DPP (3.0), theo release notes; runtime bloom filter (3.3, mặc định 3.4), đã đo ở N6a |
 | V5 | Chi phí fetch shuffle | host-local read (3.1), push-based shuffle (3.2); theo release notes |
 | V6 | Executor chết giữa hai stage | Node decommissioning (3.1); lineage vẫn là cơ chế gốc |
 | V7 | Dữ liệu bẩn thành NULL | ANSI opt-in (3.0, 3.2), `try_cast`; mặc định 3.5.5 trả NULL (đã chạy) |
@@ -52,6 +52,7 @@ Nhận xét tổng quát: tính năng **Mới** thêm khả năng ở đầu và
 
 ## Lịch phát hành (theo news của Apache)
 
+- 3.0.0 18/06/2020; 3.1.1 02/03/2021; 3.2.0 13/10/2021; 3.3.0 16/06/2022; 3.4.0 13/04/2023.
 - 3.5.0 13/09/2023; 3.5.10 22/11/2026 (chỉ vá bảo mật, đến 11/2027).
 - 4.0.0 23/05/2025; 4.1.0 16/12/2025; 4.2.0 14/07/2026; 4.3.0 30/10/2026 (từ 4.3 là nhịp quý).
 - Bản vá mới nhất cùng ngày 27/10/2026: 4.0.5, 4.1.4, 4.2.1. 4.5 dự kiến 02/2027, là LTS của dòng 4.

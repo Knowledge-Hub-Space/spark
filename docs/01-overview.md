@@ -37,9 +37,11 @@ Hai điều Spark **không** phải:
                          └─────────── Storage ◄────────────────────────┘
 ```
 
+Sơ đồ vẽ đường thường gặp nhất, qua storage. Spark không bắt buộc phải đi đường đó: nó đọc thẳng được từ **source** (database qua JDBC, file log, CSV) và từ **Kafka** ở khâu ingestion.
+
 | Giai đoạn | Công cụ điển hình | Vai trò của Spark |
 |---|---|---|
-| **Source** | DB nghiệp vụ, log, API, file | Không tham gia. Spark chỉ *đọc* từ source qua connector (JDBC, file...) khi cần. |
+| **Source** | DB nghiệp vụ, log, API, file | **Đọc thẳng được.** Spark có sẵn connector JDBC để đọc bảng từ database nghiệp vụ, và đọc được file log, CSV, JSON; kết quả cũng ghi ngược lại database được. Phù hợp khi nạp theo lô. Lưu ý (*kiến thức nền, chưa đo trong repo*): mặc định một bảng JDBC được đọc bằng **một** kết nối, tức một task; muốn song song phải khai `partitionColumn`, `lowerBound`, `upperBound`, `numPartitions`, và mỗi kết nối là thêm tải lên database đang phục vụ khách. |
 | **Ingestion** | Kafka, CDC, Airbyte | **Có thể tham gia.** Structured Streaming đọc Kafka và đẩy vào lake (ingestion tầng "đáy"); Spark batch cũng hay dùng để nạp file/JDBC với khối lượng lớn. Không thay thế message broker. |
 | **Storage** | S3/HDFS + Parquet/Delta/Iceberg | **Không phải storage.** Spark đọc/ghi các định dạng này, tận dụng pushdown và partition pruning. |
 | **Transformation** | Spark, dbt, Flink | **Vai trò chính.** Làm sạch, join, tổng hợp, tính feature, chạy mô hình ở quy mô lớn; batch và streaming. |
@@ -90,7 +92,7 @@ Các bước thực tế mà văn phòng đó làm:
 → Đây là ý tưởng **lazy evaluation + tối ưu kế hoạch**: Spark thấy toàn bộ yêu cầu rồi mới làm.
 
 **Bước B: Chia thùng, mỗi nhân viên xử lý phần của mình độc lập.**
-Mỗi nhân viên nhận một số thùng (**partition**), tự tra khu vực bằng tờ A4 của mình và cộng tạm: "khu vực Bắc – Sữa: 5.200 hộp". Không ai phải hỏi ai ở bước này, nên 1.000 người làm cùng lúc.
+Kế toán trưởng viết mỗi thùng (**partition**) một phiếu việc (**task**); mỗi nhân viên cầm được vài phiếu cùng lúc. Trên phiếu ghi đủ việc phải làm nên ai cầm cũng ra cùng kết quả. Nhân viên tự tra khu vực bằng tờ A4 của mình và cộng tạm: "khu vực Bắc – Sữa: 5.200 hộp". Không ai phải hỏi ai ở bước này, nên 1.000 người làm cùng lúc.
 → Đây là **xử lý song song theo partition**, bước cộng tạm cục bộ gọi là *partial aggregation*.
 
 **Bước C: Gom theo khu vực: bước tốn công nhất.**
@@ -101,7 +103,7 @@ Muốn biết tổng khu vực Bắc, mọi con số "Bắc" nằm rải ở 1.0
 Nhân viên phụ trách khu vực Bắc cộng tất cả con số tạm, xếp hạng 10 sản phẩm đầu và đưa kết quả cho kế toán trưởng.
 
 **Bước E: Chuyện bất ngờ và cách xử lý.**
-- *Một nhân viên ốm giữa chừng:* kế toán trưởng có sổ ghi "ai làm xấp nào, từ thùng nào", giao lại cho người khác làm lại **chỉ phần của người đó**. Đây là **lineage**: Spark không lưu mọi kết quả trung gian, nó nhớ *công thức* để dựng lại.
+- *Một nhân viên ốm giữa chừng:* kế toán trưởng có sổ ghi "ai làm xấp nào, từ thùng nào", giao lại cho người khác làm lại **chỉ phần của người đó**. Đây là **lineage**: Spark không lưu mọi kết quả trung gian, nó nhớ *công thức* (phiếu việc) để dựng lại.
 - *Khu vực Bắc có số hóa đơn gấp 50 lần khu vực khác:* nhân viên phụ trách khu Bắc làm mãi không xong trong khi người khác ngồi chơi. Giữa chừng, kế toán trưởng thấy vậy nên **chia khu Bắc cho nhiều người** (**skew handling**). Ông cũng **gộp** các hộp quá nhỏ cho một người xử lý. Đây là **AQE**: điều chỉnh kế hoạch khi đã thấy số liệu thật.
 - *Nhân viên chậm bất thường (máy yếu):* giao thêm cho người khác làm bản sao, lấy bản nào xong trước (**speculative execution**).
 
@@ -112,6 +114,7 @@ Nhân viên phụ trách khu vực Bắc cộng tất cả con số tạm, xếp
 | Văn phòng kế toán | **Cluster** |
 | Kế toán trưởng | **Driver** |
 | Nhân viên | **Executor** (chạy nhiều **task** cùng lúc) |
+| Phiếu việc: ghi đủ việc phải làm với một thùng, xong thì nộp, ai cầm cũng ra cùng kết quả | **Task** |
 | Người cấp phòng/bàn cho văn phòng | **Cluster manager** (Kubernetes, YARN, Standalone) |
 | Thùng hóa đơn | **Partition** của dữ liệu trên storage |
 | Câu hỏi của giám đốc | Query (SQL/DataFrame) |
@@ -119,7 +122,7 @@ Nhân viên phụ trách khu vực Bắc cộng tất cả con số tạm, xếp
 | Chỉ lấy hóa đơn quý này, chỉ lấy 3 cột | **Partition pruning, column pruning, predicate pushdown** |
 | Tờ A4 danh mục khu vực phát cho mọi người | **Broadcast join** |
 | Cộng tạm tại bàn mình | **Partial aggregation** (map-side) |
-| Chia vào hộp dán nhãn rồi gom theo khu vực | **Shuffle** |
+| Chia vào hộp dán nhãn, cất vào tủ ở bàn mình, bàn khác tới lấy | **Shuffle** (ghi đĩa của executor, rồi đọc qua mạng) |
 | Sổ ghi ai làm xấp nào | **Lineage / DAG** |
 | Chia nhỏ khu Bắc, gộp hộp nhỏ | **AQE** (skew join, coalesce partitions) |
 | Báo cáo hoàn tất | Action (`collect`, `write`, `show`) |

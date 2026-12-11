@@ -210,6 +210,8 @@ Giả sử cluster nhỏ để minh họa: **2 executor × 2 core = 4 slot** (la
    │ ... Stage 3 tương tự
 ```
 
+Cách xếp ở hình trên là minh họa. Số đo với 2 executor thật ở 1.7 xếp khác: Task 1.0 và 1.2 ở E1, Task 1.1 ở E0. Driver quyết định lúc chạy nên mỗi lần có thể khác.
+
 Mỗi task là một vòng đời: *nhận (binary plan + partition + vị trí shuffle block) → chạy code đã codegen → ghi shuffle file hoặc kết quả → báo driver*. Task không biết gì về task khác; mọi trao đổi đi qua shuffle.
 
 ## 1.7 Dữ liệu chảy: lần theo từng dòng
@@ -491,7 +493,7 @@ Các số `local`, `remote` khớp với bảng vị trí file: ví dụ Task 3.
 **Hệ quả.** Task 2x không đọc "kết quả từ task 1x" qua driver. Nó hỏi driver *file nằm ở đâu*, rồi lấy trực tiếp từ đĩa của executor đã chạy task 1x (cùng máy thì đọc đĩa, khác máy thì fetch qua mạng). Vì vậy:
 
 - Executor chạy xong task 1x vẫn phải **sống** để phục vụ file cho Stage 2. Nếu E1 chết giữa Stage 1 và Stage 2, các file `shuffle_0_7_0` và `shuffle_0_9_0` mất theo, reduce task báo `FetchFailed`, driver chạy lại đúng các map task đã mất (xem 1.9).
-- Với external shuffle service hoặc push-based shuffle (3.2+), file có thể được phục vụ khi executor đã thóat; đây là lý do dynamic allocation có thể thu hồi executor mà không mất shuffle.
+- Với external shuffle service hoặc push-based shuffle (3.2+), file có thể được phục vụ khi executor đã thoát; đây là lý do dynamic allocation có thể thu hồi executor mà không mất shuffle.
 - Executor không giữ trạng thái của job ngoài các file shuffle, broadcast, cache; mỗi task chỉ mang theo nhận (plan đã serialize + số partition + vị trí shuffle) rồi chạy.
 
 ## 1.8 Tổng hợp luồng dữ liệu trên một hình
@@ -766,13 +768,6 @@ Giải thích hai dòng hay gây nhầm:
 
 Giả định của cột 3 tỷ dòng: 5 region × 1.000 sản phẩm = 5.000 khóa; partition input 128 MB (`spark.sql.files.maxPartitionBytes` mặc định); `spark.sql.shuffle.partitions` mặc định 200.
 
----|---|---|
-| Input partition (stage 1 task) | 3 | ~2.400 (300 GB / 128 MB) |
-| Dữ liệu qua shuffle #1 | 10 dòng partial | mỗi task chỉ giữ 1 dòng cho mỗi khóa (region, sản phẩm) nó gặp, nên tổng ≤ (số task × số khóa) thay vì 3 tỷ dòng |
-| Shuffle partition | 4 → AQE gộp còn 1 | 200 mặc định → AQE gộp theo `advisoryPartitionSizeInBytes` (64 MB) |
-| Tổng số task | 3 + 4 + 4 | ~2.400 + 200 + 200 (khoảng) |
-| Điểm nghẽn | không có | stage 1 (I/O), skew ở stage 3 nếu vài region quá lớn |
-
 ---
 
 # PHẦN 2: Spark 3.x làm gì trên cùng ví dụ
@@ -884,12 +879,12 @@ Tại sao `WindowGroupLimit` giúp: số dòng qua Exchange #2 bị chặn ở (
 
 **Vấn đề (Stage 1, bước S1.a và S1.b).** Stage 1 đọc mọi file của `orders`, lọc theo ngày, rồi mới join. Nếu truy vấn chỉ cần các cửa hàng ở region Bac (lọc trên `stores`), phần lớn dữ liệu `orders` vừa đọc vừa shuffle đều bị bỏ.
 
-**3.x giải quyết.** *Theo release notes.* Hai tính năng, cả hai dùng kết quả của phía nhỏ để lọc phía lớn **trong lúc chạy**:
+**3.x giải quyết.** DPP *theo release notes*; runtime bloom filter đã đo trên 3.5.5 và 4.1.4 ở N6a (200.000 xuống 20.000 dòng qua shuffle, trên dữ liệu dựng riêng). Cả hai dùng kết quả của phía nhỏ để lọc phía lớn **trong lúc chạy**:
 
 | Tính năng | Version | Ở đâu | Tại sao |
 |---|---|---|---|
 | Dynamic Partition Pruning (DPP) | 3.0 | Trước scan `orders` | Kết quả lọc `stores` (ví dụ `region = 'Bac'` còn S1 và S2) được dùng để bỏ qua các partition `orders` của `store_id` khác, nên không đọc chúng |
-| Runtime bloom filter | 3.3 (bật mặc định từ 3.4, theo repo) | Trước shuffle của phía lớn | Dựng bloom filter từ `store_id` của phía nhỏ sau khi lọc rồi áp lên scan `orders`, loại các dòng chắc chắn không khớp trước khi shuffle |
+| Runtime bloom filter | 3.3 (bật mặc định từ 3.4, theo release notes: SPARK-38841) | Trước shuffle của phía lớn | Dựng bloom filter từ `store_id` của phía nhỏ sau khi lọc rồi áp lên scan `orders`, loại các dòng chắc chắn không khớp trước khi shuffle |
 
 Điều kiện: DPP (cắt tỉa partition động) cần `orders` được partition theo khóa join và có bộ lọc trên `stores`. Truy vấn SuperMart không có bộ lọc nào trên `stores` nên **không kích hoạt** hai tính năng này.
 
@@ -897,7 +892,7 @@ Tại sao `WindowGroupLimit` giúp: số dòng qua Exchange #2 bị chặn ở (
 
 > **Hình dung đời thực.** Ở bước gom, mỗi nhân viên phải đi đến từng bàn đồng nghiệp lấy một mẩu giấy nhỏ dành cho mình. Với 3 nhân viên và 4 hộp chỉ là 12 chuyến, nhưng với 2.400 nhân viên và 200 hộp là 480.000 mẩu giấy lẻ. **Host-local (3.1):** nhân viên cùng phòng lấy thẳng từ ngăn kéo cạnh mình, không qua tiếp tân. **Push-based (3.2):** ngay lúc ghi, người ghi đã bỏ các mẩu cùng nhãn vào chung một túi lớn đặt ở bàn đích; người nhận chỉ lấy vài túi lớn thay vì hàng trăm mẩu.
 
-**Vấn đề (Stage 2 và 3, bước shuffle read).** Mỗi reduce task phải lấy một đoạn từ **mọi** file map. Ví dụ 3 file × 4 partition = 12 lần đọc nhỏ. Ở quy mô 2.400 map task × 200 reduce partition (1.11) là 480.000 block rất nhỏ. Trong lab: Task 6.1 đọc 172 byte từ 2 block remote, Task 7.2 đọc 199 byte local và 86 byte remote.
+**Vấn đề (Stage 2 và 3, bước shuffle read).** Mỗi reduce task phải lấy một đoạn từ **mọi** file map. Ví dụ 3 file × 4 partition = 12 lần đọc nhỏ. Ở quy mô 2.400 map task × 200 reduce partition (1.11) là 480.000 block rất nhỏ. Trong lab: Task 2.1 đọc 172 byte từ 2 block remote, Task 3.2 đọc 199 byte local và 86 byte remote.
 
 **3.x giải quyết.** *Theo release notes.*
 
@@ -927,7 +922,7 @@ Tại sao `WindowGroupLimit` giúp: số dòng qua Exchange #2 bị chặn ở (
 | ANSI mode (`spark.sql.ansi.enabled`) | 3.0 opt-in, GA 3.2 nhưng **tắt mặc định** | Phép cast và số học ở runtime | Báo lỗi thay vì trả NULL khi cast không hợp lệ |
 | `try_cast`, `try_add`, `try_divide` | 3.2 | Người viết truy vấn chọn từng chỗ | Cho phép chủ động chấp nhận NULL ở đúng chỗ cần |
 
-Vì ANSI tắt mặc định ở 3.x, người dùng không bật cờ này vẫn nhận kết quả sai âm thầm. Phần 3.1 mô tả việc 4.0 đảo giá trị mặc định.
+Vì ANSI tắt mặc định ở 3.x, người dùng không bật cờ này vẫn nhận kết quả sai âm thầm. Mục N3a ở Phần 3 mô tả việc 4.0 đảo giá trị mặc định.
 
 ### V8. Cùng logic cho dữ liệu đến liên tục
 
@@ -958,7 +953,8 @@ Vì ANSI tắt mặc định ở 3.x, người dùng không bật cờ này vẫ
 | V2 chọn join | Join hints, AQE đổi join | 3.0 | Giữa stage map và stage reduce | Thêm điểm quyết định | Đã chạy trên 3.5.5 |
 | V3 skew | AQE skew join | 3.0 | Stage reduce của SortMergeJoin | Thêm điểm quyết định | Theo release notes (không áp dụng cho truy vấn này) |
 | V3 skew | `WindowGroupLimit` | 3.5 | Trước shuffle #2 | Cách làm mới ở bước có sẵn | Đã thấy trong plan 3.5.5 |
-| V4 đọc thừa | DPP, runtime bloom filter | 3.0, 3.3/3.4 | Trước scan, trước shuffle | Cách làm mới ở bước có sẵn | Theo release notes |
+| V4 đọc thừa | DPP | 3.0 | Trước scan | Cách làm mới ở bước có sẵn | Theo release notes |
+| V4 đọc thừa | Runtime bloom filter | 3.3, mặc định 3.4 | Trước shuffle | Cách làm mới ở bước có sẵn | Đã chạy trên 3.5.5 và 4.1.4 (N6a); truy vấn SuperMart gốc không kích hoạt |
 | V5 fetch | Host-local read, push-based shuffle | 3.1, 3.2 | Shuffle read | Cách làm mới ở bước có sẵn | Theo release notes |
 | V6 executor mất | Node decommissioning | 3.1 | Vận hành quanh shuffle file | Đổi hạ tầng | Theo release notes |
 | V7 dữ liệu bẩn | ANSI (opt-in), `try_cast` | 3.0, 3.2 | Phép cast ở Project | Đổi giá trị mặc định (ở 4.0) | Hành vi mặc định đã chạy trên 3.5.5; ANSI theo release notes |
@@ -1306,7 +1302,7 @@ Cùng Catalyst, cùng logical plan như SQL truyền thống, chỉ khác cách 
 
 Kết quả thực nghiệm trên 4.2.1 và 4.3.0: trả **đúng 4 dòng của đáp án** (Bac/Sua 33, Bac/Banh 11, Nam/Banh 20, Nam/Sua 19). Ở 4.1.4 báo `PARSE_SYNTAX_ERROR`. Là cú pháp: physical plan vẫn là Window + `WindowGroupLimit` như 1.4.
 
-**QUALIFY có làm nhanh hơn không?** Không. Đây là cú pháp gọn hơn, không phải tối ưu hiệu năng. Câu subquery ở 3.x không tạo ra "bảng thứ hai": subquery chỉ là một nút trong cây plan, Catalyst nhập nó vào cùng cây như mọi câu lệnh khác. Kiểm chứng trên 4.2.1 (`06_new_versions/qualify_plan.py`): hai cách viết cho **cùng dãy toán tử vật lý** `Project, Filter, Window, WindowGroupLimit, Sort, Exchange, WindowGroupLimit, Sort, Scan` và cùng kết quả 4 dòng. Hai plan chỉ khác tên cột alias (`rk` so với `row_number() OVER (...)`). `WindowGroupLimit` (3.5) cũng xuất hiện ở cả hai nên lợi ích cắt sớm trước shuffle không đến từ QUALIFY. Lợi ích của QUALIFY là ở người viết: ngắn hơn, không phải đặt tên cột phụ `rk`, đọc đúng ý "lọc theo kết quả window". Pipe `|> AGGREGATE ... GROUP BY` (4.2) trên dữ liệu SuperMart ra Bac 44.0, Nam 43.0, khớp tính tay (10+5+8+6+15=44; 7+4+9+11+12=43).
+**QUALIFY có làm nhanh hơn không?** Không. Đây là cú pháp gọn hơn, không phải tối ưu hiệu năng. Câu subquery ở 3.x không tạo ra "bảng thứ hai": subquery chỉ là một nút trong cây plan, Catalyst nhập nó vào cùng cây như mọi câu lệnh khác. Kiểm chứng trên 4.2.1 (`06_new_versions/qualify_plan.py`): hai cách viết cho **cùng dãy toán tử vật lý** `Project, Filter, Window, WindowGroupLimit, Sort, Exchange, WindowGroupLimit, Sort, Scan` và cùng kết quả 4 dòng. Hai plan chỉ khác tên cột alias (`rk` so với `row_number() OVER (...)`). `WindowGroupLimit` (3.5) cũng xuất hiện ở cả hai nên lợi ích cắt sớm trước shuffle không đến từ QUALIFY. Lợi ích của QUALIFY là ở người viết: ngắn hơn, không phải đặt tên cột phụ `rk`, đọc đúng ý "lọc theo kết quả window". Pipe `|> AGGREGATE ... GROUP BY` (có từ 4.0, xem N4a) trên dữ liệu SuperMart ra Bac 44.0, Nam 43.0, khớp tính tay (10+5+8+6+15=44; 7+4+9+11+12=43).
 
 #### N4c. SQL UDF, biến phiên, SQL scripting, recursive CTE (4.0 và 4.1)
 
@@ -1659,21 +1655,21 @@ Nói đơn giản: **một task là tất định (deterministic) nếu chạy l
 | Filter `order_date >= '2026-10-01'` | Lấy thời điểm hiện tại: `now()`, `current_timestamp()` |
 | Join, sum, sort theo khóa | Đọc từ nguồn đang thay đổi, hoặc phân phối dòng theo thứ tự đến (ví dụ `repartition(n)` kiểu round-robin) |
 
-> **Hình dung đời thực.** Kế toán được bảo: "mỗi hóa đơn, hãy gieo xúc xắc để xếp vào một trong 4 nhóm kiểm toán". Nếu kế toán đó phải làm lại xấp hóa đơn của mình, lần gieo thứ hai gần như chắc chắn **khác** lần đầu: hóa đơn số 9 lần trước rơi vào nhóm 1, lần này rơi vào nhóm 3.
+> **Hình dung đời thực.** Kế toán được bảo: "mỗi hóa đơn, hãy gieo xúc xắc để xếp vào một trong 4 nhóm kiểm toán". Nếu kế toán đó phải làm lại xấp hóa đơn của mình, lần gieo thứ hai gần như chắc chắn **khác** lần đầu: hóa đơn số 5 lần trước rơi vào nhóm 1, lần này rơi vào nhóm 3.
 
 #### Vì sao không tất định làm hỏng shuffle (minh họa, không phải số đo)
 
 Phần 1 an toàn vì mọi task đều tất định. Xét một biến thể của truy vấn: ngay ở Stage 1, mỗi hóa đơn được **gán ngẫu nhiên vào một trong 4 nhóm** (`rand()`) rồi shuffle theo nhóm. Mô phỏng sự cố:
 
 ```
- t1  Task 1.2 chạy lần 1: hóa đơn 9 -> nhóm 1, hóa đơn 10 -> nhóm 3. Ghi file shuffle_0_9_0 (E1).
- t2  Task 2.1 (phụ trách nhóm 1) đọc đoạn nhóm 1 của file này: có hóa đơn 9.     => đã tính hóa đơn 9
+ t1  Task 1.2 chạy lần 1: hóa đơn 5 -> nhóm 1, hóa đơn 6 -> nhóm 3. Ghi file shuffle_0_9_0 (E1).
+ t2  Task 2.1 (phụ trách nhóm 1) đọc đoạn nhóm 1 của file này: có hóa đơn 5.     => đã tính hóa đơn 5
  t3  E1 chết: file shuffle_0_9_0 mất.
  t4  Task 2.3 (phụ trách nhóm 3) báo FetchFailed. Spark chạy lại Task 1.2 (lần 2).
- t5  Task 1.2 lần 2: hóa đơn 9 -> nhóm 3, hóa đơn 10 -> nhóm 0 (gieo xúc xắc lại).
- t6  Task 2.3 đọc đoạn nhóm 3 của file mới: có hóa đơn 9.                         => hóa đơn 9 tính LẦN HAI
-     hóa đơn 10 -> nhóm 0, nhưng Task 2.0 (nhóm 0) đã đọc xong từ trước => hóa đơn 10 không được tính
- Kết quả: hóa đơn 9 bị tính 2 lần, hóa đơn 10 bị bỏ sót, không có báo lỗi nào.
+ t5  Task 1.2 lần 2: hóa đơn 5 -> nhóm 3, hóa đơn 6 -> nhóm 0 (gieo xúc xắc lại).
+ t6  Task 2.3 đọc đoạn nhóm 3 của file mới: có hóa đơn 5.                         => hóa đơn 5 tính LẦN HAI
+     hóa đơn 6 -> nhóm 0, nhưng Task 2.0 (nhóm 0) đã đọc xong từ trước => hóa đơn 6 không được tính
+ Kết quả: hóa đơn 5 bị tính 2 lần, hóa đơn 6 bị bỏ sót, không có báo lỗi nào.
 ```
 
 Đây là vấn đề của **chạy lại một phần**: một số reduce task đã dùng bản cũ của đầu ra, số còn lại dùng bản mới, nhưng hai bản không khớp nhau.
@@ -2187,6 +2183,8 @@ Cách đọc nhanh cho người đã hiểu Phần 1 và 2: các tính năng **M
 ```
 
 ## Tự tái hiện
+
+Muốn tự viết thay vì chạy lab có sẵn: làm [bảy bài tập](../labs/exercises/README.md).
 
 ```bash
 cd labs

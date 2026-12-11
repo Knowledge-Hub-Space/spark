@@ -1,0 +1,96 @@
+---
+title: "Dữ liệu đến liên tục"
+description: "Cùng truy vấn SuperMart nhưng hóa đơn đến từng đợt. Bốn thứ chỉ có ở streaming: trigger, offset, state, checkpoint."
+section: streaming
+order: 1
+prerequisites: [spark/query, flow/shuffle]
+related: [streaming/state, streaming/latency]
+---
+
+Giám đốc muốn màn hình **doanh thu quý 4 theo khu vực**, tự đổi số mỗi khi có file hóa đơn mới. Truy vấn gọn hơn bài trước: lọc, join, cộng theo khu vực, không xếp hạng. Câu SQL nằm ở [chương Ví dụ](/vi/spark/query).
+
+<StepPlayer id="streaming-loop" />
+
+Muốn nhìn đợt ba chạy trong cảnh 3D, kể cả lúc driver chết, mở [flow ví dụ streaming](/vi/journey/supermart-stream).
+
+Còn kiểu chạy không chia đợt, từng hóa đơn đi thẳng tới màn hình, nằm ở [Real-time Mode](/vi/streaming/latency).
+
+## Bốn thứ không có khi chạy một lần
+
+| Thứ mới | Là gì | Ngoài đời |
+|---|---|---|
+| **Trigger** | Nhịp driver kiểm tra có việc mới không | Cứ mỗi lúc lại nhìn hộp thư một lần |
+| **Offset** | Đã đọc nguồn tới đâu | Nhật ký ghi đã mở tới lá thư nào |
+| **State** | Kết quả tạm giữ giữa các đợt, theo từng khóa | Cuốn sổ cộng dồn |
+| **Checkpoint** | Thư mục trên đĩa bền ghi lại offset và state | Bản sao của nhật ký và sổ, để người khác làm tiếp được |
+
+<Callout variant="note" title="State và checkpoint không phải một">
+  State là dữ liệu sống mà task đang dùng. Checkpoint là nơi state được ghi xuống để khôi phục. Có state trước, checkpoint là bản lưu.
+</Callout>
+
+## Một đợt mất thời gian ở đâu
+
+Đo trên 3.5.5, đợt đầu tiên. Nguồn là thư mục file, trigger 2 giây.
+
+| Pha | Thời gian | Làm gì |
+|---|---|---|
+| `latestOffset` | 60 ms | Hỏi nguồn có gì mới |
+| `walCommit` | 26 ms | Ghi `offsets/0`, **trước** khi chạy |
+| `queryPlanning` | 130 ms | Dựng plan cho đợt này (đợt sau còn 26 ms) |
+| `getBatch` | 37 ms | Xác định đợt này gồm file nào |
+| `addBatch` | 1.853 ms | Chạy job thật: đọc, shuffle, ghi state |
+| `commitOffsets` | 27 ms | Ghi `commits/0`, **sau** khi xong |
+
+<Claim level="measured" source="docs/03-core-flow.md N9.1, labs/05_supermart_flow/streaming_driver_loop.py">Một lần chạy, không phải benchmark. Trên 4.0.0, `latestOffset` 53 ms và `addBatch` 1.392 ms. Nhịp không có dữ liệu mất khoảng 5 ms và không sinh job.</Claim>
+
+## Ai báo có dữ liệu mới
+
+Không ai báo. Driver **tự hỏi** nguồn mỗi nhịp trigger. Cửa hàng ghi file vào thư mục xong là xong, nó không biết Spark tồn tại.
+
+Điều này đo được ở cả 3.5.5 và 4.0.0. Release notes 4.1 đến 4.3 không nhắc tới thay đổi nào ở chỗ này. <Claim level="measured" source="docs/03-core-flow.md N9.1" />
+
+## Trong thư mục checkpoint có gì
+
+<CodeBlock lang="text" title="Sau hai đợt, Spark 3.5.5" code={`checkpoint/
+  metadata               mã của truy vấn
+  offsets/0, offsets/1   ghi TRƯỚC khi chạy: đợt N sẽ đọc tới đâu
+  commits/0, commits/1   ghi SAU khi xong: đợt N đã hoàn tất
+  sources/0/0, 1         danh sách file đã nhận
+  state/0/
+    0/1.delta, 2.delta   phần sổ số 0, thay đổi của từng đợt
+    1/1.delta, 2.delta   phần sổ số 1`} />
+
+Sổ chia hai phần vì lab đặt `spark.sql.shuffle.partitions = 2`. Mỗi task của stage có state giữ cố định một phần. <Claim level="measured" source="docs/03-core-flow.md N9.2" />
+
+### Đọc nhật ký khi bật lại
+
+| Thấy | Nghĩa là | Spark làm gì |
+|---|---|---|
+| Có `offsets/5` và `commits/5` | Đợt 5 đã xong | Sang đợt 6 |
+| Có `offsets/5`, chưa có `commits/5` | Chết giữa đợt 5 | Chạy lại đợt 5, đọc đúng khoảng cũ |
+
+<Claim level="background" source="docs/03-core-flow.md N9.2, N9.7" />
+
+## Plan có thêm hai toán tử
+
+Phần đọc, lọc, join, cộng tạm và shuffle giống hệt khi chạy một lần. Chỉ thêm một cặp quanh phép cộng:
+
+<CodeBlock lang="text" title="Plan của một đợt, đọc từ dưới lên" highlight={[2, 4]} code={`HashAggregate(sum)
+StateStoreSave        ghi tổng mới vào sổ
+HashAggregate(merge_sum)
+StateStoreRestore     đọc tổng cũ từ sổ
+HashAggregate(merge_sum)
+Exchange hashpartitioning(region, 2)
+HashAggregate(partial_sum)
+BroadcastHashJoin
+Filter (order_date >= 2026-10-01)
+FileScan json         chỉ đọc file của đợt này`} />
+
+<Claim level="measured" source="docs/03-core-flow.md N9.4">Cùng hình dạng trên 3.5.5 và 4.0.0.</Claim>
+
+<Quiz
+  question="Sau ba đợt với 12 hóa đơn, sổ cộng dồn có mấy dòng?"
+  options={["12", "10, bằng số đơn hợp lệ", "2, mỗi khu vực một dòng"]}
+  answer={2}
+  explanation="State giữ một dòng cho mỗi khóa. Khóa ở đây là khu vực, nên dù thêm hàng triệu hóa đơn thì sổ vẫn 2 dòng."
+/>

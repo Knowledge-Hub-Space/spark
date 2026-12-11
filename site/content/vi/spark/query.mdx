@@ -1,0 +1,101 @@
+---
+title: "Câu hỏi, câu SQL và đáp án"
+description: "Câu hỏi của giám đốc, câu SQL viết từng phần, cách viết bằng DataFrame, và đáp án tính tay để đối chiếu."
+section: spark
+order: 4
+prerequisites: [spark/data]
+related: [flow/query-plan, spark/data-flow, streaming/loop]
+---
+
+## Câu hỏi
+
+> Quý 4/2026: ở mỗi khu vực, hai sản phẩm nào có doanh thu cao nhất?
+
+Muốn trả lời phải qua năm việc, và chúng theo bạn tới hết cuốn sổ:
+
+| Việc | Làm gì | Còn mấy dòng |
+|---|---|---|
+| 1. Lọc | Bỏ hóa đơn trước 01/10/2026 | 12 → 10 |
+| 2. Ghép | Tra `stores` để biết khu vực | 10 |
+| 3. Cộng | Gom theo khu vực và sản phẩm | 10 → 5 |
+| 4. Xếp hạng | Trong từng khu vực, từ cao xuống thấp | 5 |
+| 5. Lấy đầu bảng | Giữ hạng 1 và 2 | 5 → 4 |
+
+<Claim level="measured" source="docs/03-core-flow.md 0.2, 1.7" />
+
+## Câu SQL
+
+<CodeBlock lang="sql" title="Hai sản phẩm bán chạy nhất mỗi khu vực" code={`WITH revenue AS (
+  SELECT s.region, o.product_id, SUM(o.amount) AS revenue
+  FROM orders o
+  JOIN stores s ON o.store_id = s.store_id
+  WHERE o.order_date >= '2026-10-01'
+  GROUP BY s.region, o.product_id
+),
+ranked AS (
+  SELECT *,
+         ROW_NUMBER() OVER (PARTITION BY region ORDER BY revenue DESC) AS rk
+  FROM revenue
+)
+SELECT region, product_id, revenue, rk
+FROM ranked
+WHERE rk <= 2`} />
+
+Đọc từng phần:
+
+| Phần của câu SQL | Việc | Vì sao cần |
+|---|---|---|
+| `WHERE o.order_date >= '2026-10-01'` | Lọc | Giám đốc chỉ hỏi quý 4. Dữ liệu mẫu không có đơn nào sau tháng 12 nên không cần chặn trên |
+| `JOIN stores s ON ...` | Ghép | Hóa đơn không ghi khu vực |
+| `GROUP BY s.region, o.product_id` | Cộng | Mỗi cặp khu vực và sản phẩm ra một tổng |
+| `ROW_NUMBER() OVER (PARTITION BY region ...)` | Xếp hạng | Đánh số 1, 2, 3 riêng cho từng khu vực |
+| `WHERE rk <= 2` | Lấy đầu bảng | Phải nằm ở tầng ngoài, vì `rk` chỉ có sau khi xếp hạng |
+
+<Claim level="background">Câu SQL này viết lại từ bản DataFrame bên dưới. Nó đã được chạy thử trên 12 dòng mẫu bằng SQLite và ra đúng đáp án. Lab của repo chạy bản DataFrame trên Spark.</Claim>
+
+Từ Spark 4.2, hai tầng cuối gộp được thành một bằng `QUALIFY`. Xem [SQL mới](/vi/changes/sql).
+
+## Cùng câu hỏi, viết bằng DataFrame
+
+Đây là bản lab dùng để đo mọi con số. Hai cách viết mô tả cùng một ý định.
+
+<CodeBlock lang="python" title="labs/05_supermart_flow" code={`q = (orders.filter("order_date >= '2026-10-01'")
+     .join(stores, "store_id")
+     .groupBy("region", "product_id")
+     .agg(F.sum("amount").alias("revenue"))
+     .withColumn("rk", F.row_number().over(
+         Window.partitionBy("region").orderBy(F.desc("revenue"))))
+     .filter("rk <= 2"))`} />
+
+## Tự tính trước để đối chiếu
+
+Bỏ đơn 3 và đơn 11, đổi mã cửa hàng thành khu vực, rồi cộng.
+
+| Khu vực | Sản phẩm | Các đơn | Tổng | Hạng |
+|---|---|---|---|---|
+| Bac | Sua | 10 + 15 + 8 | **33** | 1 |
+| Bac | Banh | 5 + 6 | **11** | 2 |
+| Nam | Banh | 11 + 9 | **20** | 1 |
+| Nam | Sua | 7 + 12 | **19** | 2 |
+| Nam | Nuoc | 4 | 4 | bị loại |
+
+Bốn dòng đầu là đáp án. Hóa đơn số 7 góp 9 vào tổng 20 của Banh. <Claim level="measured" source="docs/03-core-flow.md 0.3" />
+
+## Bản rút gọn cho chương Streaming
+
+Khi hóa đơn đến liên tục, giám đốc chỉ xem tổng theo khu vực. Câu hỏi bỏ phần sản phẩm và xếp hạng:
+
+<CodeBlock lang="sql" title="Doanh thu quý 4 theo khu vực" code={`SELECT s.region, SUM(o.amount) AS revenue
+FROM orders o
+JOIN stores s ON o.store_id = s.store_id
+WHERE o.order_date >= '2026-10-01'
+GROUP BY s.region`} />
+
+Đủ 12 hóa đơn thì Bac được **44** và Nam được **43**. Chương [Streaming](/vi/streaming/loop) phải ra đúng hai số này sau đợt cuối. <Claim level="measured" source="docs/03-core-flow.md N9.6" />
+
+<Quiz
+  question="Vì sao không viết `WHERE rk <= 2` ngay trong tầng tính `rk`?"
+  options={["Vì Spark không hỗ trợ", "Vì WHERE chạy trước khi có số thứ hạng", "Vì sẽ chậm hơn"]}
+  answer={1}
+  explanation="WHERE lọc dòng đầu vào, còn ROW_NUMBER chỉ được tính sau đó. Muốn lọc theo thứ hạng thì cần thêm một tầng, hoặc dùng QUALIFY từ bản 4.2."
+/>

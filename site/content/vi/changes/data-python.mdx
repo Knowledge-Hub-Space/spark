@@ -1,0 +1,82 @@
+---
+title: "Python và dữ liệu mở rộng"
+description: "Vì sao Python UDF tốn kém và Arrow giúp gì, đọc riêng phần thay đổi, dữ liệu bản đồ, và một định nghĩa doanh thu cho mọi báo cáo."
+section: changes
+order: 8
+prerequisites: [changes/overview-4x]
+related: [changes/connect, changes/pipelines]
+---
+
+## Hàm Python chạy ở đâu
+
+Kế toán có hàm Python tính phí dịch vụ: `amount * 0.02 + 1.0`. Task chạy trong JVM, còn hàm Python thì không chạy được ở đó. Dòng dữ liệu phải **sang một tiến trình khác rồi về**.
+
+<Diagram id="python-udf" />
+
+Tốn kém nằm ở đoạn đi và về, và cách gói hàng quyết định tốn bao nhiêu.
+
+<Compare
+  columns={["Cách cũ", "Arrow"]}
+  highlight={1}
+  rows={[
+    { label: "Gói dữ liệu", values: ["Từng nhóm dòng, kiểu pickle", "Theo cột, theo lô Arrow"] },
+    { label: "Ngoài đời", values: ["Mang từng tờ sang phòng bên hỏi", "Đưa cả xấp qua cửa sổ một lần"] },
+    { label: "Tên trong plan", values: ["BatchEvalPython", "ArrowEvalPython"] },
+    { label: "Mặc định ở", values: ["3.5.5, 4.0.0", "4.2.1"], note: "3.5 đã có Arrow, phải tự bật" },
+    { label: "2 triệu dòng trên 3.5.5", values: ["1,0 giây", "0,4 giây"] },
+    { label: "2 triệu dòng trên 4.2.1", values: ["0,9 giây", "0,3 giây"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md N10b, labs/05_supermart_flow/python_udf.py">Một lần chạy trên `local[2]`, chỉ cho xu hướng, không phải benchmark. Tổng phí 4.020.000 giống nhau ở mọi cách.</Claim>
+
+<Callout variant="pitfall" title="Có thể bạn đang không dùng Arrow mà không biết">
+  Image chính thức không có sẵn `pandas` và `pyarrow`. Thiếu chúng, Spark lặng lẽ quay về cách cũ và chỉ để lại một `RuntimeWarning`. Muốn chắc, tìm `ArrowEvalPython` trong plan.
+</Callout>
+
+<Callout variant="tip" title="Viết được bằng SQL thì nên viết bằng SQL">
+  [SQL UDF](/vi/changes/sql) nằm thẳng trong plan, không có chuyến đi nào sang Python.
+</Callout>
+
+## Chỉ đọc phần thay đổi
+
+Bảng hóa đơn có 3 tỷ dòng, mỗi đêm chỉ vài chục nghìn dòng mới, sửa hoặc xóa. <Claim level="illustration" source="docs/03-core-flow.md N10a" />
+
+| Bản | Cách làm |
+|---|---|
+| 3.x | Không có API sẵn trong Spark lõi. Quét lại cả bảng, hoặc tự đánh dấu dòng đã đổi |
+| 4.2 | Mệnh đề `CHANGES` đọc luồng thay đổi, cho cả chạy một lần và streaming. Pipelines có Auto CDC kiểu SCD 1 |
+| 4.3 | Thêm SCD 2: giữ lịch sử với `valid_from`, `valid_to` |
+
+<Claim level="release-notes" source="docs/03-core-flow.md N10a">Chưa chạy trong repo.</Claim>
+
+<Expandable title="SCD 1 và SCD 2 khác nhau chỗ nào?" tag="ví dụ">
+  Cửa hàng S2 chuyển từ khu Bac sang khu Nam từ 1/11. **SCD 1** ghi đè: mọi báo cáo, kể cả tháng 10, giờ tính S2 vào Nam. **SCD 2** giữ cả hai dòng kèm thời gian hiệu lực, nên báo cáo tháng 10 vẫn tính S2 vào Bac.
+</Expandable>
+
+## Dữ liệu bản đồ
+
+Gắn tọa độ cho cửa hàng rồi hỏi "cửa hàng nào gần khách này nhất". Cùng một câu thử trên ba bản:
+
+| Bản | Kết quả khi gọi `st_geomfromwkb` |
+|---|---|
+| 3.5.5 | `UNRESOLVED_ROUTINE`: không có hàm này |
+| 4.1.4 | `GEOSPATIAL_DISABLED`: có sẵn nhưng tắt |
+| 4.2.1 | Chạy, kiểu là `geometry(0)` |
+
+<Claim level="measured" source="docs/03-core-flow.md N10c, labs/06_new_versions/geo.py" />
+
+4.2 còn có phép join `NEAREST BY` để ghép mỗi khách với cửa hàng gần nhất. <Claim level="release-notes" source="docs/03-core-flow.md N10c">Chưa chạy trong repo.</Claim>
+
+## Một định nghĩa doanh thu
+
+Báo cáo này trừ hoàn hàng, báo cáo kia thì không, và hai con số cãi nhau trong cuộc họp. **Metric view** (4.2) định nghĩa "doanh thu" một lần bằng `CREATE VIEW ... WITH METRICS`, rồi mọi báo cáo dùng chung.
+
+Công cụ báo cáo lấy số qua JDBC (4.1), dịch vụ web qua REST (4.3), cả hai đi cùng cổng [Spark Connect](/vi/changes/connect). <Claim level="release-notes" source="docs/03-core-flow.md N10d">Chưa chạy trong repo.</Claim>
+
+<Quiz
+  question="Bạn lên 4.2 nhưng plan vẫn hiện BatchEvalPython. Nghi ngờ điều gì trước?"
+  options={["Arrow chưa được hỗ trợ ở 4.2", "Executor thiếu pandas hoặc pyarrow", "Hàm viết sai"]}
+  answer={1}
+  explanation="4.2 dùng Arrow mặc định nhưng cần hai gói này. Thiếu thì Spark quay về cách cũ và chỉ in một cảnh báo."
+/>

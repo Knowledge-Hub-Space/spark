@@ -76,7 +76,7 @@ Bảng dưới trỏ mỗi nhóm tính năng sang mục trong Phần 3 của [co
 | Headline | **Web UI mới** (dark mode, trực quan hóa plan SQL, so sánh plan đầu/cuối AQE) | SPARK-55760, SPARK-55877 | Theo release notes |
 | Headline | Build/chạy trên **Java 25** | SPARK-51167 | Theo release notes |
 | SQL | **`QUALIFY`** (lọc theo window function, không cần subquery) | SPARK-31561 | Đã chạy: 4.2.1 và 4.3.0 chạy; 4.1.4 báo `PARSE_SYNTAX_ERROR` |
-| SQL | Aggregate/`GROUP BY` trong pipe `\|>`; `\|` làm alias của `\|>` | SPARK-54292, SPARK-51518 | Đã chạy: `AGGREGATE ... GROUP BY` chạy trên 4.3.0 |
+| SQL | Hàm aggregate và `GROUP BY` ngay trong `\|> SELECT`; `\|` làm alias của `\|>` | SPARK-54292, SPARK-51518 | Theo release notes. Khác với `\|> AGGREGATE ... GROUP BY`, vốn có từ 4.0 (đã chạy trên 4.0.0 và 4.3.0) |
 | SQL | `TABLESAMPLE SYSTEM` (+DSv2 pushdown); `INSERT ... WITH SCHEMA EVOLUTION`, `REPLACE ON/USING`; `TIMESTAMP WITH LOCAL TIME ZONE`; SQL scripting cursors; default collation cho SQL UDF; hàm `time_bucket` | SPARK-55978, SPARK-54971, SPARK-56001, SPARK-55995, SPARK-54759, SPARK-55528, SPARK-56594 | Theo release notes |
 | Streaming | Stream-stream join state V4; đặt tên source/sink (`DataStreamReader.name()`) để thêm/đổi thứ tự source không phá checkpoint; state store: snapshot repair tự động, row checksum; Real-time Mode trigger trong PySpark | SPARK-55628, SPARK-54909, SPARK-54121, SPARK-54106, SPARK-54660 | Theo release notes |
 | Connect | `GetStatus`, tab Connect trong History Server, RDD API compat (`zipWithIndex`...), `head/take/tail` không full scan | SPARK-55606, SPARK-57601, SPARK-55227, SPARK-55887 | Theo release notes |

@@ -1,0 +1,107 @@
+---
+title: "Dữ liệu vào: nguồn, kiểu và lỗi"
+description: "Đọc hệ thống lạ bằng Python, giữ JSON không cần schema, ANSI báo lỗi thay vì NULL, và gộp Bac với bac."
+section: changes
+order: 4
+prerequisites: [changes/overview-4x]
+related: [ref/migration, changes/data-python]
+---
+
+Bốn thay đổi ở đây nằm ở đầu flow: lúc đọc, lúc gắn kiểu, lúc so khóa.
+
+## Đọc nguồn lạ bằng Python
+
+Với Parquet, JDBC hay Kafka, Spark có sẵn bộ đọc. Phần này dành cho nguồn không có sẵn, ví dụ một hệ thống nội bộ chỉ nói chuyện bằng Python.
+
+<Compare
+  columns={["Connector Scala hoặc Java", "Python kéo hết về một chỗ", "Xuất ra file rồi đọc", "Python Data Source (4.0)"]}
+  highlight={3}
+  rows={[
+    { label: "Đọc song song", values: [true, false, true, true] },
+    { label: "Chỉ cần Python", values: [false, true, true, true] },
+    { label: "Không thêm bước trung gian", values: [true, true, false, true] },
+  ]}
+/>
+
+Bạn viết hai hàm: có mấy phần, và mỗi phần đọc thế nào. Spark giao mỗi phần cho một task.
+
+<CodeBlock lang="python" title="Ba thùng hóa đơn qua Python Data Source" code={`class SMReader(DataSourceReader):
+    def partitions(self):
+        return [Part(0), Part(1), Part(2)]      # 3 thùng
+
+    def read(self, partition):
+        yield from P[partition.idx]             # chạy trong task của thùng đó
+
+spark.read.format("supermart").load()`} />
+
+Kết quả: 3 partition, 12 hóa đơn rơi đúng 4, 4, 4. Plan có `BatchScan supermart` thay cho `FileScan`, từ đó trở đi giống hệt. <Claim level="measured" source="docs/03-core-flow.md N2a, labs/07_spark4_on_supermart/a_variant_pds.py">Spark 4.0.0.</Claim>
+
+## VARIANT: JSON mỗi dòng một kiểu
+
+App gửi kèm hóa đơn một chuỗi JSON. Mỗi đơn một cấu trúc:
+
+| Đơn | Nội dung |
+|---|---|
+| 1 | `{"promo":{"id":7,"pct":10},"device":"pos"}` |
+| 2 | `{"device":"app"}` |
+| 4 | `{"promo":{"id":9,"pct":5},"device":"pos","tags":["vip","new"]}` |
+| 9 | `{"promo":{"id":7,"pct":10},"device":"app"}` |
+
+<Compare
+  columns={["get_json_object (3.x)", "from_json với schema (3.x)", "VARIANT (4.0)"]}
+  highlight={2}
+  rows={[
+    { label: "Đọc chuỗi mấy lần", values: ["Mỗi lần lấy một mục", "Một lần", "Một lần, lúc parse_json"] },
+    { label: "Phải khai schema", values: [false, true, false] },
+    { label: "Trường lạ xuất hiện", values: ["Lấy được", "Dễ bị bỏ qua", "Lấy được"] },
+    { label: "Kiểu khi lấy ra", values: ["Chuỗi", "Có kiểu", "Có kiểu"] },
+  ]}
+/>
+
+`parse_json` mã hóa từng giá trị thành dạng nhị phân tự mô tả. `variant_get` nhảy tới đúng mục cần. Đơn không có mục đó thì ra NULL, không báo lỗi.
+
+Doanh thu theo mã khuyến mãi của bốn đơn trên: mã 7 là **22** (đơn 1 và 9), mã 9 là **7**, không có mã là **5**. <Claim level="measured" source="docs/03-core-flow.md N2b">Spark 4.0.0. VARIANT thành GA ở 4.1 theo release notes.</Claim>
+
+<Callout variant="note" title="Không có nghĩa là luôn nên dùng VARIANT">
+  Cấu trúc ổn định thì `from_json` với schema vẫn là lựa chọn tốt. Repo chưa đo tốc độ giữa hai cách nên không nói cách nào nhanh hơn.
+</Callout>
+
+## ANSI: báo lỗi thay vì im lặng
+
+Đơn 13 ghi `N/A` ở ô số tiền. Cùng một câu tính tổng:
+
+<Compare
+  columns={["3.5.5 (ANSI tắt)", "4.0.0 (ANSI bật)"]}
+  rows={[
+    { label: "sum(CAST(amount AS DOUBLE))", values: ["22.0, không ai biết thiếu một đơn", "Job dừng: CAST_INVALID_INPUT, nêu rõ giá trị 'N/A'"] },
+    { label: "sum(try_cast(amount AS DOUBLE))", values: ["22.0", "22.0"], note: "bạn chủ động chấp nhận bỏ qua" },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md N3a, labs/05_supermart_flow/extras.py" />
+
+ANSI không phải tính năng mới, nó có từ 3.0. Bản 4.0 chỉ đảo công tắc. Lỗi nổ ra ở Stage 1, lúc task tính phép cast, không phải lúc lập plan.
+
+<Callout variant="warning" title="Thử ngay trên 3.5 trước khi nâng cấp">
+  Đặt `spark.sql.ansi.enabled=true` trên 3.5 và chạy lại bộ test. Những chỗ sẽ gãy ở 4.0 hiện ra ngay, mà bạn chưa phải đổi gì khác.
+</Callout>
+
+## Collation: Bac và bac là một
+
+Danh mục cửa hàng nhập tay có cả `Bac` và `bac`. Gom theo chuỗi đúng từng chữ thì khu Bac bị tách đôi.
+
+| Câu gom | Kết quả |
+|---|---|
+| `GROUP BY region` | 3 nhóm: Bac 1 cửa hàng, bac 1, Nam 2 |
+| `GROUP BY region COLLATE UTF8_LCASE` | 2 nhóm: Bac 2, Nam 2 |
+
+<Claim level="measured" source="docs/03-core-flow.md N3b">Câu đầu ra 3 nhóm trên cả 3.5.5 và 4.0.0. Câu sau chạy trên 4.0.0.</Claim>
+
+Trước đây phải nhớ bọc `lower(region)` ở mọi chỗ. Với collation, quy tắc so sánh nằm trong **kiểu của cột**, nên cả bước chia ngăn lúc shuffle cũng hiểu hai cách viết là một khóa.
+
+<Quiz
+  question="Báo cáo 3.5 ra tổng 22.0. Lên 4.0 báo lỗi CAST_INVALID_INPUT. Nên hiểu thế nào?"
+  options={["4.0 có lỗi, nên quay lại 3.5", "Số 22.0 vốn đã thiếu một đơn, 4.0 chỉ nói ra", "Phải đổi kiểu cột sang VARIANT"]}
+  answer={1}
+  explanation="Trên 3.5 dòng N/A bị đổi thành NULL và bỏ qua. 4.0 không chấp nhận điều đó mặc định. Sửa dữ liệu nguồn, hoặc dùng try_cast để nói rõ rằng bạn chấp nhận bỏ qua."
+/>

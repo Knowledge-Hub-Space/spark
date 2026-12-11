@@ -1,0 +1,93 @@
+---
+title: "Bớt việc trước khi shuffle"
+description: "Bloom filter lúc chạy loại 180.000 dòng thừa, và chế độ một task của 4.3 bỏ hẳn shuffle cho truy vấn nhỏ. Kèm điều kiện để chúng có tác dụng."
+section: changes
+order: 7
+prerequisites: [flow/shuffle]
+related: [flow/aqe, changes/problems-3x]
+---
+
+AQE chỉ sửa được sau khi shuffle đã ghi. Hai tính năng ở đây làm việc **trước** đó.
+
+## Bloom filter lúc chạy
+
+### Tình huống
+
+Bảng cửa hàng giờ quá lớn để phát cho mọi executor, nên join thành SortMergeJoin và cả hai bảng phải shuffle. Giám đốc chỉ hỏi khu Bac:
+
+<CodeBlock lang="sql" highlight={[3]} code={`SELECT s.region, o.product_id, sum(o.amount) AS revenue
+FROM orders o JOIN stores s ON o.store_id = s.store_id
+WHERE s.region = 'Bac' GROUP BY s.region, o.product_id`} />
+
+Điều kiện nằm ở bảng cửa hàng. Phía hóa đơn không biết, nên chuyển hết 200.000 dòng đi rồi mới vỡ lẽ chỉ 20.000 dòng khớp.
+
+### Cách làm
+
+<Steps>
+  <Step title="Đọc bảng cửa hàng trước">Một truy vấn con nhỏ lấy ra 20 mã cửa hàng của khu Bac.</Step>
+  <Step title="Tóm tắt thành bloom filter">Một bản ghi nhỏ gọn trả lời câu "mã này có thể khớp không?".</Step>
+  <Step title="Lọc hóa đơn ngay khi đọc">Mã chắc chắn không khớp thì bỏ luôn, không đưa vào shuffle.</Step>
+  <Step title="Join như cũ">Bloom filter có thể để lọt vài dòng thừa, không bao giờ bỏ nhầm dòng đúng. Join phía sau loại nốt.</Step>
+</Steps>
+
+### Đo được gì
+
+<Compare
+  columns={["Tắt", "Bật"]}
+  highlight={1}
+  rows={[
+    { label: "Dòng hóa đơn đi qua shuffle", values: ["200.000", "20.000"] },
+    { label: "Kết quả", values: ["5 dòng", "5 dòng, giống hệt"] },
+    { label: "Dấu hiệu trong plan", values: ["", "might_contain(...) ở chỗ đọc orders"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md N6a, labs/06_new_versions/runtime_filter.py">Giống nhau trên 3.5.5 và 4.1.4. Lab dựng 200 cửa hàng, 20 ở khu Bac.</Claim>
+
+### Vì sao truy vấn của bạn không thấy nó
+
+| Điều kiện | Mặc định |
+|---|---|
+| Bảng lớn phải lớn hơn `applicationSideScanSizeThreshold` | 10 GB |
+| Bảng nhỏ sau khi lọc phải nhỏ hơn `creationSideThreshold` | 10 MB |
+| Có shuffle ở phía bảng lớn | Không kích hoạt khi join đã là broadcast |
+
+Lab phải hạ ngưỡng 10 GB xuống **1 byte** để dữ liệu nhỏ cũng kích hoạt. Ở đời thật, ngưỡng đó giữ cho bộ lọc chỉ chạy khi đáng công dựng. <Claim level="measured" source="docs/03-core-flow.md N6a" />
+
+<Callout variant="note" title="BloomFilter V2 của 4.1">
+  Release notes nói cấu trúc bộ lọc có phiên bản mới, mặc định từ 4.1. Lab không thấy khác biệt ở plan hay số dòng, nên cuốn sổ này không nói nó nhanh hơn bao nhiêu.
+</Callout>
+
+## Một task cho dữ liệu nhỏ
+
+### Tình huống
+
+Nhiều truy vấn hằng ngày chỉ đọc một file nhỏ rồi cộng hoặc sắp xếp. Spark vẫn dựng shuffle và thêm một stage cho vài chục dòng. AQE gộp bớt task đọc, nhưng shuffle vẫn xảy ra.
+
+Từ 4.3 có thể bật `spark.sql.optimizer.singleTaskExecution.enabled`. Lab thử bốn truy vấn trên một file 12 hóa đơn:
+
+<Compare
+  columns={["Exchange khi tắt", "Exchange khi bật", "Có tác dụng"]}
+  rows={[
+    { label: "Đọc rồi GROUP BY", values: ["1", "0", true] },
+    { label: "Đọc rồi ORDER BY", values: ["1", "0", true] },
+    { label: "Join broadcast rồi GROUP BY", values: ["1", "1", false] },
+    { label: "Window theo sản phẩm", values: ["1", "1", false] },
+    { label: "Truy vấn SuperMart đầy đủ", values: ["không đổi", "không đổi", false] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md N6b, labs/06_new_versions/single_task_simple.py">Spark 4.3.0. Kết quả giống hệt khi bật và tắt. Chưa đo thời gian.</Claim>
+
+Phạm vi hẹp: chỉ một lần đọc nhỏ, một partition, rồi cộng hoặc sắp xếp. Có join hay window thì không áp dụng. Nó hợp với dashboard gọi đi gọi lại những câu nhỏ.
+
+## Nhìn thấy AQE đã đổi gì
+
+Web UI của 4.2 đặt plan ban đầu và plan cuối cạnh nhau, phóng to được, có giao diện tối. Trước đó bạn phải tự đọc `explain()` để so. <Claim level="release-notes" source="docs/03-core-flow.md N8" />
+
+<Quiz
+  question="Bloom filter báo một mã cửa hàng 'có thể khớp' trong khi thật ra không. Kết quả truy vấn có sai không?"
+  options={["Có, dư một dòng", "Không, join phía sau vẫn loại dòng đó"]}
+  answer={1}
+  explanation="Bloom filter chỉ được phép để lọt, không được phép bỏ nhầm. Dòng lọt qua tốn thêm chút công shuffle rồi bị join loại."
+/>

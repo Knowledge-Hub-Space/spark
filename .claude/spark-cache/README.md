@@ -16,7 +16,7 @@ Mục đích: trả lời câu hỏi về Spark của repo này mà không phả
 | 3.x và 4.x khác nhau ở đâu, tính năng nào từ version nào, lịch phát hành | [03-versions.md](03-versions.md) | `docs/03-core-flow.md` Phần 2 và 3, `docs/05-versions/`, `docs/06-migration-3x-to-4x.md` |
 | Streaming, state, checkpoint, transformWithState, Real-time Mode | [04-streaming.md](04-streaming.md) | `docs/03-core-flow.md` N9 |
 | Số đo thật và những gì chưa kiểm chứng | [05-measured-vs-unverified.md](05-measured-vs-unverified.md) | `REFERENCE.md`, nhãn trong docs |
-| Chạy lab nào, lệnh gì; web có trang nào | [06-labs-and-web.md](06-labs-and-web.md) | `labs/README.md`, `visual/README.md` |
+| Bài tập, lab nào, lệnh gì; sổ và web có trang nào | [06-labs-and-web.md](06-labs-and-web.md) | `labs/README.md`, `visual/README.md` |
 | Thuật ngữ Việt và Anh | [07-glossary.md](07-glossary.md) | toàn repo |
 
 ## Bảo trì cache

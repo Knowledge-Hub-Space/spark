@@ -1,0 +1,85 @@
+---
+title: "Các thành phần phối hợp ra sao?"
+description: "Ai lập kế hoạch, ai cấp máy, ai làm việc, và dữ liệu thật sự đi đường nào."
+section: spark
+order: 3
+topic: spark
+part: system-flow
+prerequisites: [spark/problem]
+related: [ref/architecture, flow/query-plan]
+---
+
+## Toàn cảnh
+
+Spark có ba vai chính. Chú ý đường màu dữ liệu: nó đi thẳng từ kho tới executor, **không** qua driver. Bấm vào một ô để đọc vai trò; ô Driver mở ra được sơ đồ bên trong.
+
+<Diagram id="spark-architecture" />
+
+## Từng thành phần
+
+<Compare
+  columns={["Làm gì", "Không làm gì"]}
+  rows={[
+    { label: "Client", values: ["Chương trình của bạn: script, notebook. Gửi truy vấn", "Không chạy phép tính trên dữ liệu lớn"] },
+    { label: "Driver", values: ["Biến code thành plan, cắt stage, giao task, nhớ shuffle file nằm đâu", "Không đọc dữ liệu đầu vào"] },
+    { label: "Cluster manager", values: ["Cấp máy, khởi động executor", "Không biết gì về truy vấn"] },
+    { label: "Executor", values: ["Chạy task, giữ cache, ghi shuffle file ra đĩa của mình", "Không quyết định thứ tự công việc"] },
+    { label: "Storage", values: ["Giữ dữ liệu đầu vào và kết quả", "Không tính toán"] },
+  ]}
+/>
+
+<Claim level="background" source="docs/02-architecture.md mục 1" />
+
+## Thứ tự hợp tác
+
+<Steps>
+  <Step title="Client gửi câu hỏi">Code `filter`, `join`, `groupBy` chỉ mô tả ý định. Chưa có gì chạy.</Step>
+  <Step title="Driver lập plan">Gặp action như `show()`, driver tối ưu plan rồi cắt thành stage ở những chỗ cần shuffle.</Step>
+  <Step title="Cluster manager cấp người">Driver xin executor. Cấp xong, cluster manager không tham gia vào việc tính.</Step>
+  <Step title="Executor làm việc">Mỗi task xử lý một partition. Giữa hai stage, các executor trao đổi dữ liệu trực tiếp với nhau.</Step>
+  <Step title="Driver xem số thật">Sau mỗi stage, AQE dùng kích thước thật để sửa phần kế hoạch chưa chạy.</Step>
+  <Step title="Kết quả quay về">Kết quả nhỏ trả về driver, kết quả lớn được executor ghi thẳng ra kho.</Step>
+</Steps>
+
+## Bên trong driver
+
+Driver không phải một khối. Sáu phần bên trong nối đuôi nhau, mỗi phần nhận đầu ra của phần trước.
+
+<Diagram id="spark-driver" />
+
+| Phần | Nhận vào | Trả ra |
+|---|---|---|
+| SparkSession | Code của bạn | Cây toán tử chưa kiểm tra |
+| Catalyst | Cây đó | Physical plan: đã chọn cách join, cách cộng |
+| DAGScheduler | Physical plan | Các stage, cắt tại chỗ cần shuffle |
+| TaskScheduler | Một stage | Task, mỗi partition một task, giao cho chỗ trống |
+| MapOutputTracker | Báo cáo của map task | Địa chỉ và kích thước từng đoạn shuffle |
+| AQE | Kích thước thật | Phần plan còn lại, đã sửa |
+
+<Claim level="background" source="docs/01-overview.md 3.1 đến 3.5" />
+
+## Mấy từ sẽ gặp hoài
+
+Một truy vấn chia nhỏ dần theo bốn cấp. Với SuperMart, AQE tắt:
+
+| Từ | Là gì | Trong ví dụ |
+|---|---|---|
+| **Job** | Việc sinh ra khi gặp action | 2: một job chuẩn bị bảng cửa hàng, một job chính |
+| **Stage** | Đoạn việc không cần trao đổi dữ liệu | 3 stage trong job chính |
+| **Task** | Một stage chạy trên một partition | 3 + 4 + 4 |
+| **Partition** | Một phần của dữ liệu | 3 file đầu vào, rồi 4 ngăn sau mỗi shuffle |
+
+<Claim level="measured" source="docs/03-core-flow.md 1.5">Thêm 1 task của job chuẩn bị là 12 task. Cách cắt stage nằm ở [Stage và task](/vi/flow/stages-tasks).</Claim>
+
+<Callout variant="pitfall" title="Client không phải nguồn dữ liệu">
+  Cửa hàng ghi file vào kho hoặc đẩy message vào Kafka là **nguồn dữ liệu**. Client là chương trình gửi truy vấn. Driver tự cho task đi đọc nguồn, không ai gửi dữ liệu qua client.
+</Callout>
+
+Muốn đọc kỹ hơn về bộ nhớ, chịu lỗi và chỗ driver chạy, xem [Kiến trúc chi tiết](/vi/ref/architecture).
+
+<Quiz
+  question="Dữ liệu đầu vào 300 GB có đi qua driver không?"
+  options={["Có, driver đọc rồi chia cho executor", "Không, executor đọc thẳng từ kho", "Chỉ khi dùng YARN"]}
+  answer={1}
+  explanation="Driver chỉ gửi đi task, tức là chỉ dẫn đọc phần nào. Nếu dữ liệu phải qua driver thì một máy lại thành điểm nghẽn, đúng vấn đề Spark sinh ra để tránh."
+/>

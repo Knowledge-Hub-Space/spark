@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Máy chủ tĩnh không cache: sửa file xong chỉ cần tải lại trang.
-Dùng: python3 serve.py [cổng]   (mặc định 8765)"""
+Dùng: python3 serve.py [cổng]   (mặc định 8765), hoặc `make visual` từ thư mục gốc."""
 import http.server
 import socketserver
 import sys

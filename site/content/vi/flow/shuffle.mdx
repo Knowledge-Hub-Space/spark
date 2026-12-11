@@ -1,0 +1,101 @@
+---
+title: "Một lần shuffle"
+description: "Shuffle nhìn ở mức file: ai ghi, ghi vào đâu, ai đọc, bao nhiêu byte đi qua mạng. Số đo từ hai executor thật."
+section: flow
+order: 3
+prerequisites: [flow/stages-tasks]
+related: [flow/aqe, flow/failure]
+---
+
+Shuffle là lúc dữ liệu đổi chỗ để những dòng cùng khóa gặp nhau. Nó qua đĩa, có thể qua mạng, nên là bước tốn nhất. Các bước dưới đây là Exchange #1 của truy vấn SuperMart, chạy trên 2 executor thật.
+
+<StepPlayer id="shuffle-files" />
+
+Cùng đoạn này trong cảnh 3D: trạm Ghi đĩa và trạm Qua mạng của [flow ví dụ cơ bản](/vi/journey/supermart).
+
+## Dòng nào vào ngăn nào
+
+Ngăn được chọn bằng `hash(region, product_id) % 4`. Cùng khóa luôn ra cùng ngăn, dù dòng đó nằm ở task nào.
+
+| Khóa | Ngăn | Mảnh đến từ | Tổng |
+|---|---|---|---|
+| (Nam, Banh) | p0 | Task 1.1: 11, Task 1.2: 9 | 20 |
+| (Bac, Banh) | p1 | Task 1.0: 5, Task 1.2: 6 | 11 |
+| không có khóa nào | p2 | | rỗng |
+| (Bac, Sua) | p3 | Task 1.0: 10, Task 1.1: 15, Task 1.2: 8 | 33 |
+| (Nam, Nuoc) | p3 | Task 1.2: 4 | 4 |
+| (Nam, Sua) | p3 | Task 1.0: 7, Task 1.1: 12 | 19 |
+
+<Claim level="measured" source="docs/03-core-flow.md S1.d, S2.a" />
+
+## Mở một cặp file ra xem
+
+Mỗi map task để lại một file `.data` và một file `.index`. File data của Task 1.0 dài 186 byte, xếp theo ngăn:
+
+<CodeBlock lang="text" title="shuffle_0_7_0" code={`.data   | p0: rỗng | p1: (Bac,Banh) 5 | p2: rỗng | p3: (Bac,Sua) 10, (Nam,Sua) 7 |
+.index  [0, 0, 86, 86, 186]`} />
+
+File index có 5 số, mỗi số 8 byte, là 40 byte. Hiệu của hai số liền nhau là độ dài một đoạn: p0 dài 0, p1 dài 86, p2 dài 0, p3 dài 100. Nhờ nó, Task 2.1 đọc thẳng byte 0 tới 86 mà không phải đọc cả file.
+
+| File | Ai ghi | Ở đâu | p0 | p1 | p2 | p3 | Tổng |
+|---|---|---|---|---|---|---|---|
+| `shuffle_0_7_0` | Task 1.0 | E1 | 0 | 86 | 0 | 100 | 186 |
+| `shuffle_0_8_0` | Task 1.1 | E0 | 86 | 0 | 0 | 100 | 186 |
+| `shuffle_0_9_0` | Task 1.2 | E1 | 86 | 86 | 0 | 104 | 276 |
+
+<Claim level="measured" source="docs/03-core-flow.md S1.d, labs/05_supermart_flow/shuffle_files.py">Spark 4.0.0, đơn vị byte. Kích thước không tỷ lệ với số dòng, vì mỗi đoạn là một khối đã mã hóa và nén.</Claim>
+
+<Expandable title="Đọc tên file" tag="shuffle_0_7_0">
+  Số đầu là mã của lần shuffle: 0 là Exchange #1, 1 là Exchange #2. Số thứ hai là mã của map task, chạy liên tục trong cả ứng dụng. Trong lab, Task 1.0, 1.1, 1.2 mang mã 7, 8, 9. Cạnh mỗi cặp file còn có file `.checksum.ADLER32` dài 32 byte để phát hiện dữ liệu hỏng.
+</Expandable>
+
+## Ghi và đọc là hai việc khác nhau
+
+<Compare
+  columns={["Ghi (map task)", "Đọc (reduce task)"]}
+  rows={[
+    { label: "Việc chính", values: ["Chia dòng theo ngăn, mã hóa, nén, ghi ra đĩa", "Hỏi driver địa chỉ, lấy đoạn của mình, giải nén, đưa vào tính"] },
+    { label: "Dùng mạng", values: ["Không", "Có, khi đoạn nằm ở executor khác"] },
+    { label: "Dùng đĩa", values: ["Đĩa của chính executor đó", "Đọc đĩa của mình hoặc của máy kia"] },
+    { label: "Nói gì với driver", values: ["Gửi MapStatus: file ở đâu, mỗi đoạn bao nhiêu byte", "Hỏi MapOutputTracker"] },
+    { label: "Đoạn rỗng", values: ["Vẫn có chỗ trong index", "Bỏ qua, không đi lấy"] },
+  ]}
+/>
+
+<Claim level="background" source="docs/03-core-flow.md S2.c" />
+
+## Bao nhiêu byte qua mạng
+
+| Reduce task | Chạy ở | Đọc tại chỗ | Lấy qua mạng | Ra kết quả |
+|---|---|---|---|---|
+| 2.0 | E1 | 86 | 86 | Nam Banh 20 |
+| 2.1 | E0 | 0 | 172 | Bac Banh 11 |
+| 2.2 | E0 | 0 | 0 | không có |
+| 2.3 | E1 | 204 | 100 | Bac Sua 33, Nam Sua 19, Nam Nuoc 4 |
+| **Cộng** | | **290** | **358** | 5 dòng, **648** byte |
+
+<Claim level="measured" source="docs/03-core-flow.md 1.7, labs/05_supermart_flow/executors.py">Lab `executors.py` trên Spark 4.0.0, AQE tắt. Executor nào nhận task nào có thể khác ở lần chạy khác.</Claim>
+
+## Lần shuffle thứ hai
+
+Stage 2 xong, dữ liệu đang chia theo `(region, product_id)`. Hai món của khu Bac nằm ở hai task khác nhau, chưa xếp hạng được. Phải chia lại theo `region`.
+
+Lần này không còn gì để cộng, chỉ chuyển nguyên 5 dòng. Cả hai khu vực rơi vào ngăn p2: 86, 86 và 113 byte từ ba task, task rỗng chỉ để lại file index. Task 3.2 nhận hết 285 byte, ba task còn lại không có việc. <Claim level="measured" source="docs/03-core-flow.md S2.c, S3" />
+
+## Sau khi stage xong, cái gì còn lại
+
+| Thứ | Còn hay mất | Ở đâu |
+|---|---|---|
+| File shuffle | Còn | Đĩa của executor |
+| Bảng cửa hàng đã phát | Còn | Bộ nhớ của executor |
+| Bảng băm, bộ đệm của task | Mất | |
+| Số liệu, địa chỉ file | Còn | Driver |
+
+Vì file còn nằm trên đĩa, executor xong việc vẫn phải sống để phục vụ người đọc. Dịch vụ shuffle riêng (external shuffle service) hoặc push-based shuffle giúp file không phụ thuộc vào executor nữa. <Claim level="background" source="docs/02-architecture.md mục 1" />
+
+<Quiz
+  question="Map task gửi dữ liệu shuffle tới reduce task bằng cách nào?"
+  options={["Gửi thẳng qua mạng khi vừa tính xong", "Gửi qua driver", "Ghi ra đĩa của mình, reduce task tự tới lấy"]}
+  answer={2}
+  explanation="Map task chỉ ghi file cục bộ và báo địa chỉ cho driver. Reduce task hỏi driver rồi tự đi lấy đoạn của mình. Dữ liệu không đi qua driver."
+/>

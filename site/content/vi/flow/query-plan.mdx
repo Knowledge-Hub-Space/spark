@@ -1,0 +1,105 @@
+---
+title: "Từ code tới kế hoạch"
+description: "Driver đổi một câu truy vấn thành physical plan qua bốn bước. Kèm plan thật của truy vấn SuperMart và cách đọc nó."
+section: flow
+order: 1
+prerequisites: [spark/system-flow]
+related: [flow/stages-tasks, changes/sql]
+---
+
+Mọi thứ ở trang này xảy ra **trong driver**, trước khi có hóa đơn nào được đọc.
+
+<StepPlayer id="query-plan" />
+
+## Bốn bước, bốn câu hỏi
+
+| Bước | Trả lời câu hỏi | Lỗi thường báo ở đây |
+|---|---|---|
+| Parse | Câu này viết đúng cú pháp không? | `PARSE_SYNTAX_ERROR` |
+| Analyze | Bảng nào, cột nào, kiểu gì? | Sai tên cột, sai kiểu |
+| Optimize | Viết lại sao cho ít việc hơn mà cùng kết quả? | |
+| Physical plan | Dùng thuật toán nào cho từng bước? | |
+
+Vì hai bước đầu nằm ở driver, câu sai cú pháp thất bại ngay và không có job nào chạy. <Claim level="measured" source="docs/03-core-flow.md N4d" />
+
+## Catalyst đã sửa gì
+
+<Compare
+  columns={["Bạn viết", "Sau khi tối ưu"]}
+  highlight={1}
+  rows={[
+    { label: "Điều kiện lọc", values: ["order_date >= 2026-10-01", "thêm isnotnull(order_date), isnotnull(store_id)"], note: "khóa NULL không bao giờ khớp trong inner join" },
+    { label: "Cột của orders đi vào join", values: ["5 cột", "3 cột"], note: "order_id không dùng, order_date chỉ cần khi lọc" },
+    { label: "Lọc ngày", values: ["sau khi đọc", "đẩy cả xuống lúc đọc file"], note: "Parquet có min, max của từng row group" },
+    { label: "Trước khi xếp hạng", values: ["không có gì", "WindowGroupLimit, giữ 2 dòng mỗi region"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md 1.3">Với 12 hóa đơn, mỗi file đều có cả ngày hợp lệ lẫn không, nên chưa bỏ được row group nào.</Claim>
+
+## Plan thật
+
+In bằng `explain()` trên Spark 4.0.0, AQE tắt để thấy nguyên cây, rút gọn. **Đọc từ dưới lên**: dưới cùng chạy trước.
+
+<CodeBlock lang="text" title="Physical plan của truy vấn SuperMart" highlight={[5, 9]} code={`*(5) Filter (rk <= 2)
++- Window [row_number() ... AS rk]
+   +- WindowGroupLimit [region], [revenue DESC], row_number(), 2, Final
+      +- *(4) Sort [region ASC, revenue DESC]
+         +- Exchange hashpartitioning(region, 4)
+            +- WindowGroupLimit [region], [revenue DESC], row_number(), 2, Partial
+               +- *(3) Sort [region ASC, revenue DESC]
+                  +- *(3) HashAggregate(keys=[region, product_id], functions=[sum(amount)])
+                     +- Exchange hashpartitioning(region, product_id, 4)
+                        +- *(2) HashAggregate(keys=[region, product_id], functions=[partial_sum(amount)])
+                           +- *(2) Project [product_id, amount, region]
+                              +- *(2) BroadcastHashJoin [store_id], [store_id], Inner, BuildRight
+                                 :- *(2) Project [store_id, product_id, amount]
+                                 :  +- *(2) Filter (isnotnull(order_date) AND order_date >= 2026-10-01 AND ...)
+                                 :     +- *(2) ColumnarToRow
+                                 :        +- FileScan parquet [store_id, product_id, amount, order_date]
+                                 +- BroadcastExchange HashedRelationBroadcastMode
+                                    +- *(1) Filter isnotnull(store_id)
+                                       +- *(1) FileScan parquet [store_id, region]`} />
+
+<Claim level="measured" source="docs/03-core-flow.md 1.4" />
+
+<Steps>
+  <Step title="Tìm chữ Exchange trước">Mỗi `Exchange hashpartitioning` là một lần shuffle, tức một ranh giới stage. Ở đây có hai.</Step>
+  <Step title="Xem loại join">`BroadcastHashJoin` nghĩa là bảng lớn không phải shuffle để join. `BuildRight` nghĩa là bảng bên phải, `stores`, được phát đi.</Step>
+  <Step title="Xem cột được đọc">Danh sách trong `FileScan` chỉ còn 4 cột. Nếu thấy đủ mọi cột, có thể bạn đang chọn thừa.</Step>
+  <Step title="Số trong dấu *( )">Các toán tử cùng số được biên dịch chung thành một hàm (whole-stage codegen).</Step>
+</Steps>
+
+## Vì sao chọn broadcast
+
+Spark chọn cách join bằng kích thước **ước lượng**, lúc chưa chạy gì. Nhỏ hơn `spark.sql.autoBroadcastJoinThreshold` (mặc định 10 MB) thì phát cả bảng.
+
+<Compare
+  columns={["BroadcastHashJoin", "SortMergeJoin"]}
+  rows={[
+    { label: "Shuffle", values: ["Bảng lớn đứng yên", "Cả hai bảng phải shuffle theo khóa join"] },
+    { label: "Mỗi executor nhận", values: ["Một bản đầy đủ của bảng nhỏ, giữ trong bộ nhớ", "Chỉ các đoạn thuộc ngăn mình đọc"] },
+    { label: "Tốn", values: ["Bộ nhớ của driver và mọi executor", "Mạng, đĩa và sắp xếp"] },
+    { label: "Khi nào Spark chọn", values: ["Biết một bảng đủ nhỏ", "Không biết, hoặc cả hai đều lớn"] },
+  ]}
+/>
+
+Cùng hai bảng 4 dòng, nguồn khác nhau cho plan khác nhau:
+
+| Nguồn | Spark ước lượng | Plan khi AQE tắt |
+|---|---|---|
+| File Parquet | 2043 và 1546 byte | BroadcastHashJoin |
+| DataFrame tạo từ RDD | `9223372036854775807`, tức không biết | SortMergeJoin |
+
+<Claim level="measured" source="docs/03-core-flow.md 1.10.6">Spark 4.0.0. AQE có thể sửa lựa chọn này giữa chừng, xem [AQE](/vi/flow/aqe).</Claim>
+
+<Callout variant="tip" title="Join không broadcast như bạn nghĩ?">
+  Kiểm tra thống kê kích thước trước tiên. Đọc từ file Parquet thì Spark biết kích thước, còn DataFrame dựng từ RDD thì không.
+</Callout>
+
+<Quiz
+  question="Trong plan trên, vì sao cần tới hai Exchange?"
+  options={["Vì có hai bảng phải join", "Vì cộng cần gom theo (region, product_id), còn xếp hạng cần gom theo region", "Vì có hai điều kiện lọc"]}
+  answer={1}
+  explanation="Join dùng broadcast nên không cần Exchange. Hai lần shuffle đến từ hai cách gom khác khóa nhau: groupBy và window."
+/>

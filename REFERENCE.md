@@ -32,6 +32,8 @@ Quy ước dùng trong toàn repo: nội dung **không gắn nhãn** là kết q
 | `apache/spark:4.3.0-python3` | `JSON_TABLE`, `ASOF JOIN`, single-task |
 | `spark-lab:<version>` (dựng từ `labs/Dockerfile`, thêm pandas, pyarrow, grpcio) | `transformWithStateInPandas`, Python UDF dùng Arrow, Connect client |
 
+Bài tập (`labs/exercises/`): lời giải của cả 7 bài chạy đạt trên 4.0.0 và 4.3.0; bài 1 đến 6 chạy đạt trên 3.5.5 (bài 7 cần pipe syntax của 4.0).
+
 Lab 01 đến 04 chạy lại sau khi chỉnh sửa trên 4.0.0 và 3.5.5 (lab 03 chỉ 4.0.0).
 
 ## Chưa kiểm chứng hoặc còn trống
@@ -42,5 +44,5 @@ Lab 01 đến 04 chạy lại sau khi chỉnh sửa trên 4.0.0 và 3.5.5 (lab 0
 - **Số đo thời gian:** các số giây (độ trễ micro-batch, Python UDF 2 triệu dòng) là một lần chạy trên `local[2]` hoặc `local[4]` (các số continuous và micro-batch đã chạy lại bằng `run.sh` ở `local[2]` trên 3.5.5 và 4.0.0), chỉ cho xu hướng, không phải benchmark.
 - **4.2.0:** phần đuôi trang release notes (bảng dependency, credits, ~11.000 ký tự) chỉ đọc qua bản tóm tắt.
 - **Bản vá:** 4.1.4 và 4.2.1 chỉ có một đoạn ghi "security and correctness fixes", không liệt kê JIRA. Chỉ 4.0.1 có danh sách chi tiết (~109 mục).
-- **Ngày phát hành** lấy từ trang news của Apache (xem `docs/05-versions/releases.md`); trang release notes không tự ghi ngày. Ngày của 3.1, 3.2, 3.3 và 3.4.0 chưa được ghi trong repo.
+- **Ngày phát hành** lấy từ trang news của Apache (xem `docs/05-versions/releases.md`); trang release notes không tự ghi ngày.
 - **Bảng yêu cầu phiên bản** (Python, Java, Scala) ở `docs/05-versions/comparison.md` tổng hợp từ release notes và kiến thức nền; chỉ phiên bản đóng gói trong image được đo trực tiếp (N11). Hãy đối chiếu với tài liệu chính thức của từng version trước khi dùng cho production.

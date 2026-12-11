@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "@docframes/tokens/theme.css";
+@import "@docframes/diagram/styles.css";
+@import "@docframes/flow/styles.css";
+@import "@docframes/learn/styles.css";
+
+/* Let Tailwind see classes used inside Docframes packages. `docframes init` rewrites this path. */
+@source "../../../../docframes/packages";

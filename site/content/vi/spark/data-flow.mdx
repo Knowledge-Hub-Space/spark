@@ -1,0 +1,87 @@
+---
+title: "Flow cơ bản, từng bước kèm bảng dữ liệu"
+description: "Theo chân 12 hóa đơn qua 3 stage, thấy từng dòng bị bỏ, bị chuyển chỗ và được gộp."
+section: spark
+order: 4
+topic: spark
+part: data-flow
+prerequisites: [spark/system-flow]
+related: [flow/query-plan, flow/shuffle, flow/aqe]
+---
+
+Trang này là bản in của [flow 3D cơ bản](/vi/journey/supermart): cùng con đường, nhưng mỗi bước có bảng dòng vào và dòng ra để bạn dò từng số.
+
+Câu hỏi vẫn là: doanh thu quý 4 của từng sản phẩm, lấy 2 sản phẩm bán chạy nhất mỗi khu vực.
+
+## Đáp án để đối chiếu
+
+Bac: Sua **33**, Banh **11**. Nam: Banh **20**, Sua **19**. Cách tính tay nằm ở [Câu hỏi, câu SQL và đáp án](/vi/spark/query). Spark phải ra đúng bốn dòng này. <Claim level="measured" source="docs/03-core-flow.md 0.3, 1.7" />
+
+## Từng bước, kèm bảng dữ liệu
+
+Ở mỗi bước, bảng bên dưới lời giải thích cho thấy dòng nào đi vào và dòng nào đi ra. Trỏ vào một dòng kết quả để xem nó được tạo từ những dòng nào.
+
+<StepPlayer id="supermart-job" />
+
+## Cả hành trình trên một màn hình
+
+Số lớn trên mỗi nút là số dòng còn lại sau bước đó: 12 → 10 → 10 → 10 → 5 → 4.
+
+<DataTrace id="supermart-job" />
+
+## Đọc ba stage
+
+<Steps>
+  <Step title="Stage 1: làm hết những gì làm được tại chỗ">
+    Ba task, mỗi task một file. Lọc, tra khu vực và cộng tạm đều không cần hỏi ai, nên gộp trong một stage.
+  </Step>
+  <Step title="Stage 2: gặp nhau theo món">
+    Cùng khu vực và cùng món thì về cùng task. Cộng nốt, được 5 tổng. Một trong bốn task không có dòng nào.
+  </Step>
+  <Step title="Stage 3: gặp nhau theo khu vực">
+    Xếp hạng cần thấy mọi món của khu vực, nên phải chia lại lần nữa. Cả Bac và Nam rơi vào cùng một ngăn, nên một task làm hết, ba task rỗng.
+  </Step>
+</Steps>
+
+<Expandable title="Vì sao cộng tạm mà vẫn còn 10 dòng?" tag="partial aggregate">
+  Cộng tạm chỉ gộp những dòng cùng khóa `(region, product)` **trong cùng một task**. Với 12 hóa đơn, không task nào gặp hai dòng cùng khóa. Ở 3 tỷ hóa đơn với 5.000 khóa, mỗi task ghi ra nhiều nhất 5.000 dòng, nên cả Stage 1 chỉ đưa tối đa 12 triệu dòng qua shuffle.
+
+  <Claim level="illustration" source="docs/03-core-flow.md 1.11" />
+</Expandable>
+
+<Expandable title="Vì sao Bac và Nam vào cùng một ngăn?" tag="hash">
+  Ngăn được chọn bằng `hash(region) % 4`. Với hai khóa này, kết quả cùng là 2. Đó là ngẫu nhiên của hàm băm khi có quá ít khóa, không phải lỗi. Nhiều khu vực hơn thì dữ liệu rải đều hơn.
+
+  <Claim level="measured" source="docs/03-core-flow.md S2.c" />
+</Expandable>
+
+<Expandable title="Kết quả đi đâu khi task kết thúc?" tag="vòng đời">
+  File shuffle vẫn nằm trên đĩa của executor, bảng cửa hàng vẫn nằm trong bộ nhớ. Bảng băm và bộ đệm của task thì được giải phóng. Số liệu của task và địa chỉ file shuffle nằm ở driver. Xem kỹ ở [Một lần shuffle](/vi/flow/shuffle).
+</Expandable>
+
+## AQE tắt và bật
+
+Mặc định Spark không chạy đủ 12 task như trên. Nó nhìn số thật giữa chừng rồi gộp bớt.
+
+<Compare
+  caption="Số task theo stage, cùng truy vấn SuperMart"
+  columns={["AQE tắt", "AQE bật"]}
+  highlight={1}
+  rows={[
+    { label: "Chuẩn bị bảng cửa hàng", values: ["1", "1"] },
+    { label: "Stage 1", values: ["3", "3"], note: "một task mỗi file" },
+    { label: "Stage 2", values: ["4", "1"], note: "gộp 4 ngăn nhỏ" },
+    { label: "Stage 3", values: ["4", "1"] },
+    { label: "Tổng", values: ["12", "6"] },
+    { label: "File shuffle Stage 1 ghi", values: ["3 file, 648 B", "3 file, 648 B"], note: "AQE chỉ đổi phía đọc" },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md 1.10.4">Spark 4.0.0, `shuffle.partitions = 4`. Từng quyết định nằm ở [AQE](/vi/flow/aqe).</Claim>
+
+<Quiz
+  question="Bật AQE thì điều gì thay đổi?"
+  options={["Stage 1 ghi ít file shuffle hơn", "Số reduce task đọc shuffle giảm", "Dữ liệu không còn phải shuffle"]}
+  answer={1}
+  explanation="AQE chỉ đổi số task phía đọc dựa trên kích thước thật của từng partition. File mà map task đã ghi giữ nguyên, và shuffle vẫn xảy ra."
+/>

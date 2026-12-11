@@ -1,0 +1,145 @@
+---
+title: "SQL viết gọn hơn"
+description: "Pipe, QUALIFY, hàm và biến trong SQL, scripting, recursive CTE, ASOF JOIN, JSON_TABLE. Cái nào chỉ đổi cách viết, cái nào đổi cả cách chạy."
+section: changes
+order: 5
+prerequisites: [flow/query-plan]
+related: [changes/overview-4x, ref/compare]
+---
+
+Câu hỏi đáng hỏi với mỗi cú pháp mới: nó chỉ dễ viết hơn, hay còn chạy khác đi?
+
+<Compare
+  columns={["Từ bản", "Plan có đổi không", "So với 3.x"]}
+  rows={[
+    { label: "Pipe |>", values: ["4.0", "Không", "Viết theo thứ tự dữ liệu chảy"] },
+    { label: "QUALIFY", values: ["4.2", "Không", "Bỏ một tầng subquery"] },
+    { label: "SQL UDF", values: ["4.0", "Có, so với Python UDF", "Không phải sang tiến trình Python"] },
+    { label: "Biến phiên, scripting", values: ["4.0, GA 4.1", "Từng câu bên trong vẫn như cũ", "Không cần script Python bọc ngoài"] },
+    { label: "Recursive CTE", values: ["4.1", "", "3.x phải lặp ở ứng dụng"] },
+    { label: "ASOF JOIN", values: ["4.3, phải bật", "Có, toán tử mới", "Bớt một lần shuffle"] },
+    { label: "JSON_TABLE", values: ["4.3", "Không", "Cú pháp chuẩn thay from_json và explode"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md N4">Mọi tính năng trong bảng đã chạy trong lab, trên bản 4.0.0, 4.1.4, 4.2.1 hoặc 4.3.0.</Claim>
+
+## Pipe: đọc từ trên xuống
+
+<CodeBlock lang="sql" title="Spark 4.0" code={`FROM raw
+|> JOIN stores USING (store_id)
+|> WHERE try_cast(amount_str AS DOUBLE) IS NOT NULL
+|> AGGREGATE sum(try_cast(amount_str AS DOUBLE)) AS revenue GROUP BY product_id
+|> ORDER BY revenue DESC`} />
+
+Cùng câu viết kiểu cũ phải đọc từ trong ra ngoài. Trên dữ liệu thử của lab, kết quả là Sua 17, Banh 5. <Claim level="measured" source="docs/03-core-flow.md N4a">Spark 4.0.0.</Claim>
+
+## QUALIFY: top N không cần subquery
+
+<CodeBlock lang="sql" title="Spark 4.2" highlight={[2, 3]} code={`SELECT region, product_id, revenue FROM rev
+QUALIFY row_number() OVER (
+  PARTITION BY region ORDER BY revenue DESC) <= 2`} />
+
+Ra đúng 4 dòng đáp án của SuperMart trên 4.2.1 và 4.3.0. Trên 4.1.4 báo `PARSE_SYNTAX_ERROR`.
+
+**Có nhanh hơn không? Không.** Lab so hai cách viết trên 4.2.1 và thấy cùng một dãy toán tử. Subquery không tạo ra bảng thứ hai, nó chỉ là một nút trong cây plan. <Claim level="measured" source="docs/03-core-flow.md N4b, labs/06_new_versions/qualify_plan.py" />
+
+## Đưa logic vào trong SQL
+
+### Hàm và biến
+
+<CodeBlock lang="sql" title="Spark 4.1.4" code={`CREATE OR REPLACE TEMPORARY FUNCTION vat(x DOUBLE) RETURNS DOUBLE RETURN round(x * 1.1, 2);
+SELECT order_id, amount, vat(amount) FROM orders WHERE order_id <= 3;
+-- (1, 10.0, 11.0) (2, 5.0, 5.5) (3, 20.0, 22.0)
+
+DECLARE OR REPLACE VARIABLE min_amount DOUBLE DEFAULT 8.0;
+SELECT order_id, amount FROM orders WHERE amount >= min_amount;   -- 7 dòng
+SET VAR min_amount = 12.0;                                        -- cùng câu đó giờ ra 3 dòng`} />
+
+Khác biệt lớn nhất so với Python UDF nằm trong plan. Thân hàm SQL được mở ra ngay trong `Project`, nên Catalyst thấy và tối ưu được. Python UDF là hộp kín, phải gửi dữ liệu sang tiến trình khác. <Claim level="measured" source="docs/03-core-flow.md N4c, labs/06_new_versions/sql_programming.py" />
+
+### Nhiều bước trong một lần gửi
+
+<CodeBlock lang="sql" title="SQL scripting" code={`BEGIN
+  DECLARE total DOUBLE DEFAULT 0;
+  DECLARE target DOUBLE DEFAULT 80;
+  SET total = (SELECT sum(amount) FROM orders WHERE order_date >= '2026-10-01');
+  IF total >= target THEN SELECT concat('Dat chi tieu: ', cast(total AS STRING)) AS ket_luan;
+  ELSE                    SELECT concat('Chua dat: ',     cast(total AS STRING)) AS ket_luan;
+  END IF;
+END
+-- Dat chi tieu: 87.0`} />
+
+87 là 44 của Bac cộng 43 của Nam. Có cả vòng lặp `WHILE`, `FOR`. Ở 4.0 phải bật `spark.sql.scripting.enabled`, từ 4.1 thì không cần. <Claim level="measured" source="docs/03-core-flow.md N4c">Chạy trên 4.1.4.</Claim>
+
+### Duyệt cây
+
+<CodeBlock lang="sql" title="Recursive CTE: từ toàn quốc xuống từng cửa hàng" code={`WITH RECURSIVE tree(name, level) AS (
+    SELECT name, 0 FROM org WHERE parent IS NULL
+    UNION ALL
+    SELECT o.name, t.level + 1 FROM org o JOIN tree t ON o.parent = t.name)
+SELECT level, name FROM tree ORDER BY level, name`} />
+
+| Vòng | Thêm vào |
+|---|---|
+| 0 | Toan quoc |
+| 1 | Bac, Nam |
+| 2 | S1, S2, S3, S4 |
+| 3 | Không còn ai, dừng |
+
+Cùng câu này báo lỗi trên 4.0.0, chạy được từ 4.1. <Claim level="measured" source="docs/03-core-flow.md N4c" />
+
+## ASOF JOIN: khớp dòng gần nhất
+
+Giá sữa đổi hai lần: 1/10 giá 20, 9/10 giá 22. Đơn bán ngày 5/10 phải áp giá 20. Không có dòng nào khớp đúng ngày, nên join thường không làm được.
+
+<CodeBlock lang="sql" title="Spark 4.3, cần bật spark.sql.join.asofJoin.enabled" code={`SELECT o.order_id, o.order_date, p.price
+FROM orders o ASOF JOIN prices p
+  MATCH_CONDITION (o.order_date >= p.ts)
+  ON o.product_id = p.product_id`} />
+
+Sau shuffle theo sản phẩm, một task xếp cả đơn và giá theo ngày rồi đi một lượt, luôn nhớ giá gần nhất:
+
+| Ngày | Gặp | Giá đang nhớ | Kết quả |
+|---|---|---|---|
+| 01/10 | giá 20 | 20 | |
+| 02/10 | đơn 1 | 20 | đơn 1 áp 20 |
+| 05/10 | đơn 4 | 20 | đơn 4 áp 20 |
+| 06/10 | đơn 5 | 20 | đơn 5 áp 20 |
+| 09/10 | giá 22 | 22 | |
+| 10/10 | đơn 9 | 22 | đơn 9 áp 22 |
+| 11/10 | đơn 10 | 22 | đơn 10 áp 22 |
+
+<Compare
+  columns={["Cách 3.x: join bất đẳng thức rồi window", "ASOF JOIN"]}
+  highlight={1}
+  rows={[
+    { label: "Exchange", values: ["3", "2"] },
+    { label: "Stage", values: ["4", "3"] },
+    { label: "Dòng sau join", values: ["7, rồi cắt còn 5", "5"], note: "mỗi đơn khớp mọi giá trước nó" },
+    { label: "Toán tử", values: ["SortMergeJoin, Window", "SortMergeAsOfJoin"] },
+  ]}
+/>
+
+<Claim level="measured" source="docs/03-core-flow.md N4d, labs/06_new_versions/asof_json_plan.py">Spark 4.3.0. Cột "7 dòng" tính tay từ ví dụ.</Claim>
+
+Với hai mốc giá thì chênh lệch nhỏ. Mỗi sản phẩm có hàng nghìn mốc giá thì cách cũ nhân số dòng lên hàng nghìn lần trước khi cắt.
+
+<Callout variant="pitfall" title="Lỗi khác nhau nói hai chuyện khác nhau">
+  Trên 4.1.4: `PARSE_SYNTAX_ERROR`, bản đó chưa biết từ khóa. Trên 4.3.0 khi chưa bật cờ: `UNSUPPORTED_FEATURE.ASOF_JOIN`, kèm tên cấu hình cần bật.
+</Callout>
+
+## JSON_TABLE: JSON thành bảng
+
+<CodeBlock lang="sql" title="Spark 4.3" code={`SELECT * FROM JSON_TABLE('[{"a":1,"b":"x"},{"a":2,"b":"y"}]', '$[*]'
+                         COLUMNS (a INT PATH '$.a', b STRING PATH '$.b'))
+-- (1, x) (2, y)`} />
+
+Chạy ngay trong task đang đọc dòng đó, không có Exchange. Plan cùng hình dạng với `from_json` rồi `explode` của 3.x. 4.1.4 và 4.2.1 báo lỗi cú pháp. <Claim level="measured" source="docs/03-core-flow.md N4d" />
+
+<Quiz
+  question="Đổi subquery lấy top 2 sang QUALIFY để truy vấn chạy nhanh hơn. Kỳ vọng đó đúng không?"
+  options={["Đúng, vì bớt một tầng", "Không, plan giống nhau, chỉ dễ viết hơn"]}
+  answer={1}
+  explanation="Lab cho thấy hai cách viết ra cùng dãy toán tử. Phần cắt sớm trước shuffle đến từ WindowGroupLimit của 3.5, có mặt ở cả hai."
+/>

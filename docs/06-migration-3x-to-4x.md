@@ -23,6 +23,6 @@
 ## Chiến lược gợi ý
 1. Lên 3.5.x mới nhất, bật cảnh báo deprecation.
 2. Chạy bộ test với `spark.sql.ansi.enabled=true` **trên 3.5** để thấy lỗi sớm (đây là cách an toàn nhất).
-3. Dựng song song 4.x (repo này có sẵn docker compose) và so sánh kết quả/explain.
+3. Dựng song song 4.x (repo này có sẵn `make lab-both`: chạy một lab trên cả 3.5 và 4.x rồi diff) và so sánh kết quả/explain.
 4. Cân nhắc đi qua **Spark Connect** để tách client khỏi server → các lần nâng cấp sau ít đau hơn.
 5. Dự án mới: ưu tiên 4.x; 4.5 sẽ là LTS của dòng 4.

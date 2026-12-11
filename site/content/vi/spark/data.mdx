@@ -1,0 +1,81 @@
+---
+title: "Dữ liệu mẫu: hai bảng"
+description: "12 hóa đơn và 4 cửa hàng. Từng cột nghĩa là gì, từng dòng nằm ở file nào, và hai chỗ dữ liệu cố ý gây khó."
+section: spark
+order: 3
+prerequisites: [spark/problem]
+related: [spark/query, spark/example]
+---
+
+Cả cuốn sổ dùng chung một bộ dữ liệu nhỏ. Nhỏ để bạn tự cộng và kiểm tra lại được mọi con số, nhưng đủ để Spark phải lọc, ghép bảng, cộng, chuyển dữ liệu giữa các máy và xếp hạng.
+
+Chuỗi SuperMart thu nhỏ có **4 cửa hàng** ở **hai khu vực**, và **12 hóa đơn**. Tên khu vực và sản phẩm viết không dấu (`Bac`, `Banh`) vì dữ liệu trong lab viết như vậy.
+
+## Bảng orders: mỗi dòng một hóa đơn
+
+Đây là bảng lớn, tức bảng sẽ phình ra khi công ty lớn lên.
+
+| Cột | Nghĩa | Ví dụ ở hóa đơn 7 |
+|---|---|---|
+| `order_id` | Mã hóa đơn, không trùng | 7 |
+| `store_id` | Cửa hàng nào bán | S4 |
+| `product_id` | Món nào | Banh |
+| `amount` | Số tiền thu được. Dữ liệu không ghi đơn vị | 9 |
+| `order_date` | Ngày bán | 2026-10-08 |
+
+12 dòng nằm trong **3 file Parquet**. File nào thì Spark đọc thành partition đó, nên chia file cũng là chia việc.
+
+| File | `order_id` | `store_id` | `product_id` | `amount` | `order_date` |
+|---|---|---|---|---|---|
+| **P0** | 1 | S1 | Sua | 10 | 2026-10-02 |
+| P0 | 2 | S2 | Banh | 5 | 2026-10-03 |
+| P0 | 3 | S1 | Sua | 20 | **2026-09-15** |
+| P0 | 4 | S3 | Sua | 7 | 2026-10-05 |
+| **P1** | 9 | S4 | Sua | 12 | 2026-10-10 |
+| P1 | 10 | S1 | Sua | 15 | 2026-10-11 |
+| P1 | 11 | S2 | Nuoc | 3 | **2026-08-01** |
+| P1 | 12 | S3 | Banh | 11 | 2026-10-12 |
+| **P2** | 5 | S2 | Sua | 8 | 2026-10-06 |
+| P2 | 6 | S1 | Banh | 6 | 2026-10-07 |
+| P2 | **7** | S4 | Banh | 9 | 2026-10-08 |
+| P2 | 8 | S3 | Nuoc | 4 | 2026-10-09 |
+
+<Claim level="measured" source="docs/03-core-flow.md 0.1, labs/05_supermart_flow/lab.py">P1 chứa đơn 9 đến 12, P2 chứa đơn 5 đến 8. Đó là thứ tự Spark liệt kê file khi chạy lab, không phải thứ tự mã đơn.</Claim>
+
+## Bảng stores: cửa hàng ở khu vực nào
+
+Đây là bảng nhỏ, một file 4 dòng. Nó chỉ làm một việc: đổi mã cửa hàng thành khu vực.
+
+| `store_id` | `region` |
+|---|---|
+| S1 | Bac |
+| S2 | Bac |
+| S3 | Nam |
+| S4 | Nam |
+
+Hai bảng nối với nhau qua cột `store_id`.
+
+## Hai chỗ cố ý gây khó
+
+| Chỗ vướng | Trong dữ liệu | Spark phải làm gì |
+|---|---|---|
+| Có hóa đơn ngoài quý 4 | Đơn 3 (tháng 9) và đơn 11 (tháng 8) | Lọc bỏ, càng sớm càng đỡ việc về sau |
+| Hóa đơn không ghi khu vực | `orders` chỉ có `store_id` | Ghép với `stores` để biết khu vực |
+
+Đơn 3 trị giá 20, lớn nhất trong cả 12 đơn. Quên lọc thì Bac-Sua thành 53 thay vì 33, và bạn sẽ thấy sai ngay.
+
+## Chương nào dùng dữ liệu này ra sao
+
+| Chương | Dùng thế nào |
+|---|---|
+| Chuyên sâu | 12 đơn nằm sẵn trong 3 file, chạy một lần |
+| Streaming | Vẫn 3 file đó, nhưng P0, P1, P2 **đến lần lượt** |
+| Phiên bản | Chạy lại trên nhiều bản Spark để xem cái gì đổi |
+| Data flow | Đi theo hóa đơn số 7 trong cảnh 3D |
+
+<Quiz
+  question="Hóa đơn số 7 thuộc khu vực nào?"
+  options={["Bac", "Nam", "Chưa biết, phải tra bảng stores"]}
+  answer={2}
+  explanation="Trên hóa đơn chỉ có mã S4. Tra bảng stores mới biết S4 thuộc Nam. Spark cũng phải làm đúng việc tra đó, và cách tra rẻ nhất là một phần quan trọng của kế hoạch chạy."
+/>

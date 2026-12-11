@@ -1,0 +1,60 @@
+---
+title: "Bài tập"
+description: "Bảy bài tự viết, chạy xong biết ngay đúng hay sai. Làm ngay sau khi đọc trang tương ứng."
+section: ref
+order: 5
+related: [ref/labs]
+---
+
+Đọc xong mà chưa tự viết thì chưa chắc đã hiểu. Mỗi bài dưới đây là một file có chỗ `TODO`, dùng đúng 12 hóa đơn trong sổ. Bạn điền rồi chạy. Một đoạn code có sẵn so kết quả của bạn với đáp án, rồi in ra ý nào đúng, ý nào chưa.
+
+## Làm bài đầu tiên
+
+<Steps>
+  <Step title="Mở Docker, rồi chạy thử">
+    File còn trống nên màn hình báo "Chưa làm". Lần đầu Docker tải Spark về, mất vài phút.
+
+    ```bash
+    make exercise EX=1
+    ```
+  </Step>
+  <Step title="Mở file và điền">
+    Đề nằm ở đầu file `labs/exercises/ex01_top2.py`. Thay `return None` bằng truy vấn của bạn.
+  </Step>
+  <Step title="Chạy lại tới khi ĐẠT">
+    Ý nào chưa đúng thì có gợi ý ngay bên dưới.
+
+    ```text
+    [ĐÚNG] đúng 4 dòng, 2 sản phẩm mỗi khu vực
+    [CHƯA] doanh thu khớp đáp án
+           Gợi ý: đơn 3 (tháng 9) và đơn 11 (tháng 8) không thuộc quý 4
+    ```
+  </Step>
+  <Step title="So với lời giải">
+    Lời giải có ghi chú vì sao viết như vậy, trong `labs/exercises/solutions/`.
+
+    ```bash
+    make solution EX=1
+    ```
+  </Step>
+</Steps>
+
+## Bài nào sau trang nào
+
+| Bài | Bạn làm gì | Đọc trước |
+|---|---|---|
+| 1 | Viết truy vấn top 2 sản phẩm mỗi khu vực | [Câu hỏi, câu SQL và đáp án](/vi/spark/query) |
+| 2 | Đoán số shuffle, stage, task, rồi so với plan thật | [Từ code tới kế hoạch](/vi/flow/query-plan), [Stage và task](/vi/flow/stages-tasks) |
+| 3 | Viết lại join để không còn shuffle | [Một lần shuffle](/vi/flow/shuffle) |
+| 4 | Chỉnh AQE để 4 partition gộp còn 2 hoặc 3 | [AQE](/vi/flow/aqe) |
+| 5 | Tính tổng khi có dòng ghi "N/A" | [Dữ liệu vào](/vi/changes/data-types) |
+| 6 | Streaming chạy lại mà không đọc lại đợt cũ | [Dữ liệu đến liên tục](/vi/streaming/loop) |
+| 7 | Viết lại bài 1 bằng pipe syntax, cần Spark 4.0 | [SQL viết gọn hơn](/vi/changes/sql) |
+
+<Claim level="measured" source="labs/exercises/README.md">Lời giải cả bảy bài đã chạy đạt trên 4.0.0 và 4.3.0; bài 1 đến 6 đạt cả trên 3.5.5.</Claim>
+
+<Callout variant="tip" title="Bí ở đâu đó?">
+  Mở `labs/exercises/README.md`: mỗi bài có một gợi ý ẩn, bấm mới hiện.
+</Callout>
+
+Muốn xem Spark chạy thật mà chưa cần viết gì, sang trang [Chạy lab](/vi/ref/labs).

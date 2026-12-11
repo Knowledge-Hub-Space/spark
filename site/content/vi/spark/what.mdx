@@ -1,0 +1,110 @@
+---
+title: "Spark là gì?"
+description: "Bộ máy tính toán chia một câu hỏi lớn cho nhiều máy cùng làm. Nó đứng ở đâu, hợp với việc gì, không hợp với việc gì."
+section: spark
+order: 1
+topic: spark
+part: what
+---
+
+<Glance
+  is="Một engine tính toán phân tán: nhận truy vấn, chia việc ra nhiều máy, chạy song song rồi gom kết quả."
+  does="Đọc dữ liệu từ kho, từ Kafka hoặc thẳng từ database nguồn, lọc, join, tổng hợp, rồi ghi bảng kết quả ra."
+  where="Giữa nơi có dữ liệu (nguồn, kho) và nơi dùng kết quả. Spark không có kho riêng."
+  notFor="Dữ liệu vừa một máy, giao dịch từng dòng, hoặc câu trả lời tức thì cho từng người dùng."
+/>
+
+## Spark đứng ở đâu
+
+Một hệ thống dữ liệu đi từ nguồn, qua thu thập, vào kho, rồi tới báo cáo. Spark làm khâu xử lý: lấy dữ liệu thô ra, tính, ghi lại bảng đã sẵn sàng để dùng.
+
+Dữ liệu thô đó thường nằm trong kho, nhưng Spark cũng **đọc thẳng được từ nguồn**, ví dụ bảng hóa đơn trong database của cửa hàng. Bấm vào từng ô để xem vai trò.
+
+<Diagram id="spark-place" />
+
+Mức tham gia của Spark ở mỗi giai đoạn khác nhau:
+
+| Giai đoạn | Công cụ thường gặp | Spark làm gì ở đây |
+|---|---|---|
+| Nguồn | DB nghiệp vụ, log, API, file | **Đọc thẳng được**: database qua JDBC, file log, CSV, JSON. Không cần qua kho trước |
+| Thu thập | Kafka, CDC, Airbyte | Có thể: đọc Kafka rồi đẩy vào kho, hoặc nạp file khối lượng lớn. Không thay message broker |
+| Lưu trữ | S3, HDFS với Parquet, Delta, Iceberg | Không phải kho. Chỉ đọc và ghi các định dạng này |
+| **Xử lý** | Spark, dbt, Flink | **Vai trò chính**: làm sạch, join, tổng hợp, tính feature |
+| Phục vụ | Tableau, warehouse, API | Một phần: ghi bảng kết quả, hoặc cho công cụ báo cáo truy vấn qua JDBC |
+
+<Claim level="background" source="docs/01-overview.md 1.2" />
+
+<Callout variant="note" title="Hai điều hay nhầm">
+  Spark không phải nơi lưu dữ liệu, và cũng không phải hệ thống trả lời từng request của người dùng. Nó đọc dữ liệu ở nơi khác, tính, rồi ghi ra nơi khác.
+</Callout>
+
+### Đọc thẳng từ database
+
+<CodeBlock lang="python" title="Đọc bảng orders từ MySQL, chia 8 phần" highlight={[4, 5, 6, 7]} code={`orders = (spark.read.format("jdbc")
+    .option("url", "jdbc:mysql://db-host:3306/supermart")
+    .option("dbtable", "orders")
+    .option("partitionColumn", "order_id")
+    .option("lowerBound", 1)
+    .option("upperBound", 8000000)
+    .option("numPartitions", 8)
+    .load())`} />
+
+| Đường đi | Hợp khi | Cẩn thận |
+|---|---|---|
+| Đọc thẳng database | Bảng vừa phải, nạp theo lô, cần dữ liệu mới nhất | Bỏ bốn dòng tô sáng thì cả bảng đi qua **một** kết nối, một task. Khai thì nhanh hơn, nhưng 8 kết nối cùng dồn vào database đang phục vụ khách |
+| Qua kho (Parquet, Delta, Iceberg) | Bảng lớn, nhiều người đọc lại nhiều lần | Dữ liệu trễ hơn nguồn một khoảng |
+
+<Claim level="background" source="docs/01-overview.md 1.2">Repo chưa có lab đọc JDBC. Đoạn code là ví dụ; cần thêm driver JDBC của database đó, và tài khoản nên lấy từ nơi giữ bí mật, không viết trong code.</Claim>
+
+## Hợp và không hợp
+
+<Compare
+  columns={["Nên dùng Spark", "Nên chọn thứ khác"]}
+  rows={[
+    { label: "Kích thước dữ liệu", values: ["Quá lớn cho một máy", "Vừa trong một máy: DuckDB, Polars gọn hơn"] },
+    { label: "Loại việc", values: ["Join và tổng hợp nặng, ETL, chuẩn bị feature cho ML", "Giao dịch từng dòng như app bán hàng"] },
+    { label: "Độ trễ chấp nhận được", values: ["Từ cỡ giây trở lên", "Phản hồi tức thì cho từng người dùng"], note: "Real-time Mode của 4.x nhắm tới cỡ 100 ms" },
+    { label: "Cần nhiều kiểu xử lý", values: ["SQL, Python, streaming và ML trên cùng engine", "Chỉ cần một câu SQL nhỏ"] },
+  ]}
+/>
+
+<Claim level="background" source="docs/01-overview.md 1.3">Con số 100 ms là của nhà phát hành, xem [Độ trễ và Real-time Mode](/vi/streaming/latency).</Claim>
+
+## Bạn viết gì, Spark nhận gì
+
+Bạn mô tả **muốn gì**, không mô tả cách làm. Đoạn dưới là câu hỏi của SuperMart, và là truy vấn dùng xuyên suốt cuốn sổ.
+
+<CodeBlock lang="python" title="Top 2 sản phẩm mỗi khu vực" highlight={[8]} code={`w = Window.partitionBy("region").orderBy(desc("revenue"))
+
+top2 = (orders.filter("order_date >= '2026-10-01'")
+        .join(stores, "store_id")
+        .groupBy("region", "product_id").agg(sum("amount").alias("revenue"))
+        .withColumn("rk", row_number().over(w))
+        .filter("rk <= 2"))
+top2.show()`} />
+
+Bảy dòng đầu chưa đọc một hóa đơn nào. Spark chỉ ghi lại ý định. Tới `show()` mọi thứ mới chạy. Cách làm đó gọi là <Term def="Trì hoãn việc tính tới khi có lệnh cần kết quả, nhờ vậy thấy toàn bộ yêu cầu trước khi tối ưu.">lazy evaluation</Term>.
+
+| Loại lệnh | Ví dụ | Chuyện gì xảy ra |
+|---|---|---|
+| Transformation | `select`, `filter`, `join`, `groupBy` | Chỉ xây kế hoạch |
+| Action | `show`, `collect`, `count`, `write` | Chạy thật |
+
+## Các phần trong cùng một engine
+
+Streaming, Python hay ML không phải hệ thống riêng. Chúng dùng chung bộ khung, mỗi cái khác một điểm.
+
+| Phần | Khác ở điểm nào | Đọc thêm |
+|---|---|---|
+| Structured Streaming | Lặp lại theo nhịp, giữ kết quả tạm giữa các đợt | [Streaming](/vi/streaming/loop) |
+| Spark Connect | Client tách khỏi driver, gửi truy vấn qua mạng | [Connect](/vi/changes/connect) |
+| PySpark | Python điều khiển JVM. Hàm Python tự viết chạy ở tiến trình riêng | [Python UDF](/vi/changes/data-python) |
+| Declarative Pipelines | Khai báo nhiều bảng, Spark tự suy ra thứ tự | [Pipelines](/vi/changes/pipelines) |
+| MLlib | Thuật toán ML xây trên DataFrame | [Từng thành phần](/vi/ref/components) |
+
+<Quiz
+  question="Chạy xong dòng `orders.filter(...).join(...)`, Spark đã đọc bao nhiêu hóa đơn?"
+  options={["Cả 12", "10, vì đã lọc", "Chưa đọc hóa đơn nào"]}
+  answer={2}
+  explanation="`filter` và `join` là transformation: chúng chỉ thêm bước vào kế hoạch. Phải có action như `show()` thì Spark mới đọc dữ liệu."
+/>
